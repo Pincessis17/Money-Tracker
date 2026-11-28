@@ -613,7 +613,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [] };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [] };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -636,11 +636,12 @@
     render();
     runRepeats();
     if (wantAdd) { wantAdd = false; setTimeout(openFromReminder, 400); }
+    if (wantRates) { wantRates = false; showTab("rates"); }
   }
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [] });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [] });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());
@@ -724,7 +725,7 @@
     const inc = t.type === "income", col = catColor(t.category || "Other", t.type);
     return '<button class="tx" data-id="' + esc(t.id) + '"><span class="ic" style="background:color-mix(in srgb, ' + col + ' 18%, var(--surface));color:' + col + '">' + catIcon(t.category) + '</span>' +
       '<span style="min-width:0"><div class="t1">' + esc(t.note || t.category || "Entry") + '</div><div class="t2">' + esc(t.category || "Uncategorised") + (t.receipt_path ? " · receipt" : "") + (t.rep ? " · ↻" : "") + '</div></span>' +
-      '<span class="amt num ' + (inc ? "in" : "out") + '">' + (inc ? "+" : "−") + esc(money(t.amount)) + '</span></button>';
+      '<span class="amt num ' + (inc ? "in" : "out") + '">' + (inc ? "+" : "−") + esc(money(t.amount)) + (t.orig ? '<small class="orig">' + esc(fmtF(t.orig.amount, t.orig.ccy)) + '</small>' : "") + '</span></button>';
   }
 
   /* ---------- repeating entries (salary, rent, subscriptions) ----------
@@ -817,15 +818,16 @@
     on.disabled = false;
     const sub = await mySub();
     let row = null;
-    if (sub) { const { data } = await sb.from("push_subs").select("remind_at").eq("endpoint", sub.endpoint).maybeSingle(); row = data; }
+    if (sub) { const { data } = await sb.from("push_subs").select("remind_at, daily").eq("endpoint", sub.endpoint).maybeSingle(); row = data; }
+    if (row && row.daily === false) row = null;
     on.checked = !!row; $("rTimeRow").classList.toggle("hidden", !row);
     if (row) $("rTime").value = row.remind_at;
     note.textContent = Notification.permission === "denied" ? "Notifications are blocked for My Money. Allow them in your phone's settings to use this." :
       row ? "Skipped on days you've already added something." : "";
   }
-  async function saveReminder(sub) {
+  async function saveReminder(sub, daily = true) {
     const j = sub.toJSON();
-    const row = { endpoint: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, remind_at: $("rTime").value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Indian/Mauritius", lang: (window.I18N && I18N.lang) || "en", user_id: st.user.id };
+    const row = { endpoint: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, remind_at: $("rTime").value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Indian/Mauritius", lang: (window.I18N && I18N.lang) || "en", user_id: st.user.id, daily };
     const { error } = await sb.from("push_subs").upsert(row, { onConflict: "endpoint" });
     if (error) throw error;
   }
@@ -833,22 +835,33 @@
     const on = $("rOn");
     try {
       if (on.checked) {
-        const perm = await Notification.requestPermission();
-        if (perm !== "granted") { on.checked = false; return renderReminder(); }
-        const { data, error } = await sb.functions.invoke("push", { method: "GET" });
-        if (error || !data || !data.publicKey) throw error || new Error("no key");
-        const reg = await swReady();
-        const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(data.publicKey) });
-        await saveReminder(sub);
+        const sub = await pushSub();
+        if (!sub) { on.checked = false; return renderReminder(); }
+        await saveReminder(sub, true);
         toast(T("Reminder on. See you at") + " " + $("rTime").value);
       } else {
         const sub = await mySub();
-        if (sub) { await sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+        if (sub) {
+          // Rate alerts still need this phone, so keep it and only stop the daily reminder.
+          const { data: al } = await sb.from("rate_alerts").select("id").is("fired_at", null);
+          if (al && al.length) await sb.from("push_subs").update({ daily: false }).eq("endpoint", sub.endpoint);
+          else { await sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+        }
         toast(T("Reminder off"));
       }
     } catch (_) { on.checked = !on.checked; toast(netMsg()); }
     renderReminder();
   });
+  // Ask the phone for notifications and sign it up. Returns null if the person says no.
+  async function pushSub() {
+    if (!pushOK()) return null;
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") return null;
+    const { data, error } = await sb.functions.invoke("push", { method: "GET" });
+    if (error || !data || !data.publicKey) throw error || new Error("no key");
+    const reg = await swReady();
+    return (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(data.publicKey) });
+  }
   $("rTime").addEventListener("change", async () => { const sub = await mySub(); if (sub && $("rOn").checked) { try { await saveReminder(sub); toast(T("Reminder moved to") + " " + $("rTime").value); } catch (_) { toast(netMsg()); } } });
   // Added something today: no reminder needed tonight.
   let activeDay = "";
@@ -858,9 +871,9 @@
   }
   // Tapping the reminder opens the expense form.
   function openFromReminder() { if (st.key && !$("entryOv").classList.contains("open")) { showTab("home"); openEntry({ type: "expense" }); } }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "add-expense") openFromReminder(); });
-  let wantAdd = /[?&]add=expense/.test(location.search);
-  if (wantAdd) history.replaceState(null, "", location.pathname);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (!e.data) return; if (e.data.type === "add-expense") openFromReminder(); if (e.data.type === "open-rates" && st.key) showTab("rates"); });
+  let wantAdd = /[?&]add=expense/.test(location.search), wantRates = /[?&]tab=rates/.test(location.search);
+  if (wantAdd || wantRates) history.replaceState(null, "", location.pathname);
 
   /* ---------- gentle setup cards on Home (instead of forcing setup at sign-up) ---------- */
   let rcodeShown = false;
@@ -1093,30 +1106,54 @@
     { ccy: "CAD", name: "Canadian dollar", sym: "C$" }, { ccy: "AUD", name: "Australian dollar", sym: "A$" }, { ccy: "CHF", name: "Swiss franc", sym: "CHF" },
     { ccy: "CNY", name: "Chinese yuan", sym: "CN¥" }, { ccy: "JPY", name: "Japanese yen", sym: "JP¥" }
   ];
-  const ccyMeta = c => CCY.find(x => x.ccy === c) || { ccy: c, name: c, sym: c };
+  // Any currency code: name and symbol from the browser, so all ~160 currencies work.
+  const ccyNames = {};
+  function ccyName(c) {
+    const lang = (window.I18N && I18N.lang === "en") || !window.I18N ? "en" : "fr";
+    const k = lang + c; if (ccyNames[k]) return ccyNames[k];
+    let n = c; try { n = new Intl.DisplayNames([lang], { type: "currency" }).of(c) || c; } catch (_) {}
+    return (ccyNames[k] = n.charAt(0).toUpperCase() + n.slice(1));
+  }
+  function ccySym(c) {
+    try { const p = new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "narrowSymbol" }).formatToParts(1).find(x => x.type === "currency"); return p ? p.value : c; } catch (_) { return c; }
+  }
+  const ccyMeta = c => { const k = CCY.find(x => x.ccy === c); return k ? { ...k, name: (window.I18N && I18N.lang !== "en") ? ccyName(c) : k.name } : { ccy: c, name: ccyName(c), sym: ccySym(c) }; };
   const home = () => (st.settings.home && ccyMeta(st.settings.home).ccy) || "MUR";
   const WATCH = ["MUR", "USD", "EUR", "GBP", "GHS"];
   // Currencies shown on the Rates tab: the usual five, plus any the person tracks or holds, minus their home currency.
-  function watched() {
-    const extra = [...st.track.map(e => e.ccy), ...st.holds.map(h => h.ccy)];
-    return [...new Set([...WATCH, ...extra])].filter(c => c !== home() && murRate(c) > 0);
+  function myCcys() {
+    const base = Array.isArray(st.settings.myCcy) ? st.settings.myCcy : [...WATCH, ...st.track.map(e => e.ccy), ...st.holds.map(h => h.ccy)];
+    const favs = st.settings.favCcy || [];
+    const list = [...new Set(base)].filter(c => c !== home());
+    return [...favs.filter(c => list.includes(c)), ...list.filter(c => !favs.includes(c))];
   }
+  function watched() { return myCcys().filter(c => murRate(c) > 0); }
   const FX = CCY.filter(c => c.ccy !== "MUR");
   function muToday() { return new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); }
+  // Today's rates for every currency (for the converter and "add new"), plus ~3 months of history for the person's own currencies.
+  const fxNorm = rows => rows.map(r => ({ ...r, buy: r.buy == null ? null : Number(r.buy), sell: r.sell == null ? null : Number(r.sell), mid: Number(r.mid) }));
+  function histList() { return [...new Set([...myCcys(), home(), ...st.track.map(e => e.ccy), ...st.holds.map(h => h.ccy), "USD", "EUR", "GBP"])].filter(c => c && c !== "MUR"); }
+  async function fetchFx() {
+    const dayAgo = n => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10);
+    const [recent, hist] = await Promise.all([
+      sb.from("fx_rates").select("day,ccy,source,buy,sell,mid").gte("day", dayAgo(3)).order("day", { ascending: true }),
+      sb.from("fx_rates").select("day,ccy,source,buy,sell,mid").gte("day", dayAgo(95)).in("ccy", histList()).order("day", { ascending: true })
+    ]);
+    if (recent.error || hist.error) return false;
+    const seen = new Set(), rows = [];
+    for (const r of [...hist.data, ...recent.data]) { const k = r.day + r.ccy + r.source; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    rows.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+    st.fx = fxNorm(rows); st.fxHist = histList().join(); st.fxFetched = true;
+    return true;
+  }
   async function loadRates() {
-    const since = new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10);
-    const { data, error } = await sb.from("fx_rates").select("day,ccy,source,buy,sell,mid").gte("day", since).in("ccy", FX.map(f => f.ccy)).order("day", { ascending: true });
-    if (error) return;
-    st.fxFetched = true;
-    st.fx = data.map(r => ({ ...r, buy: r.buy == null ? null : Number(r.buy), sell: r.sell == null ? null : Number(r.sell), mid: Number(r.mid) }));
+    if (!(await fetchFx())) return;
     render();
     const t = muToday();
-    if (!st.fxTried && [...new Set([...WATCH, home()])].filter(c => c !== "MUR").some(c => !st.fx.some(r => r.ccy === c && r.day === t))) {
+    if (!st.fxTried && [...new Set([...myCcys(), home()])].filter(c => c !== "MUR").some(c => !st.fx.some(r => r.ccy === c && r.day === t))) {
       st.fxTried = true;
       try { const { data: res } = await sb.functions.invoke("fetch-rates", { body: {} }); st.fxStatus = res || null; } catch (_) {}
-      const again = await sb.from("fx_rates").select("day,ccy,source,buy,sell,mid").gte("day", since).in("ccy", FX.map(f => f.ccy)).order("day", { ascending: true });
-      if (!again.error) st.fx = again.data.map(r => ({ ...r, buy: r.buy == null ? null : Number(r.buy), sell: r.sell == null ? null : Number(r.sell), mid: Number(r.mid) }));
-      render();
+      if (await fetchFx()) render();
     }
   }
   // A currency's rate history: MCB's board when MCB lists it, otherwise market rates.
@@ -1160,68 +1197,250 @@
   }
   function fmtF(n, f) { const m = ccyMeta(f.ccy || f); return m.sym + (m.sym.length > 1 ? " " : "") + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function latest(f) { const s = series(f); return s.length ? s[s.length - 1] : null; }
+  /* ---------- the Currencies tab ---------- */
+  const fxDp = v => v >= 100 ? 2 : v >= 1 ? 3 : 4;
+  const hueOf = c => [...c].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  function cflag(c) {
+    const m = ccyMeta(c), t = m.sym.length <= 3 ? m.sym : c.slice(0, 2);
+    return '<span class="cflag" style="background:hsl(' + hueOf(c) + ' 45% 42%)" aria-hidden="true">' + esc(t) + '</span>';
+  }
+  // Price of 1 unit of c in the home currency (mid), today or on a day.
+  const inHome = (c, day) => { const a = murRate(c, day), b = murRate(home(), day); return a > 0 && b > 0 ? a / b : null; };
+  const allCcys = () => [...new Set(st.fx.map(r => r.ccy))].filter(c => murRate(c) > 0);
+  const fmtRate = (v, c) => { const m = ccyMeta(c); return m.sym + (m.sym.length > 1 ? " " : "") + v.toLocaleString("en-US", { minimumFractionDigits: fxDp(v), maximumFractionDigits: fxDp(v) }); };
+
+  // Converter state (kept on this phone).
+  const cv = (() => { try { return JSON.parse(localStorage.getItem("mm-cv")) || {}; } catch (_) { return {}; } })();
+  const saveCv = () => { try { localStorage.setItem("mm-cv", JSON.stringify(cv)); } catch (_) {} };
+  function cvPair() {
+    const ok = c => c === "MUR" || murRate(c) > 0, mine = watched();
+    if (!cv.from || !ok(cv.from)) cv.from = mine[0] || "USD";
+    if (!cv.to || !ok(cv.to)) cv.to = home();
+    if (cv.from === cv.to) cv.to = cv.from === home() ? (mine[0] || "USD") : home();
+    if (cv.amt == null) cv.amt = "100";
+  }
+  // What you'd actually get. Into rupees at MCB = MCB buys; out of rupees at MCB = MCB sells; otherwise market mid.
+  function convertAmt(amt, from, to) {
+    let mur, bank = null;
+    if (from === "MUR") mur = amt;
+    else if (to === "MUR" && isMcb(from)) { const r = mcbLast(from); mur = amt * r.buy; bank = { c: from, rate: r.buy, word: "buys" }; }
+    else mur = amt * murRate(from);
+    let out;
+    if (to === "MUR") out = mur;
+    else if (from === "MUR" && isMcb(to)) { const r = mcbLast(to); out = mur / r.sell; bank = { c: to, rate: r.sell, word: "sells" }; }
+    else out = mur / murRate(to);
+    const market = (from === "MUR" ? amt : amt * murRate(from)) / (to === "MUR" ? 1 : murRate(to));
+    return { out, bank, market };
+  }
+  const fmtAmt = (v, c) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function renderConverter() {
+    cvPair();
+    const pill = c => cflag(c) + '<span>' + c + '</span><span class="caret">▾</span>';
+    $("cvFromBtn").innerHTML = pill(cv.from); $("cvToBtn").innerHTML = pill(cv.to);
+    const a = parseFloat(cv.amt) || 0;
+    $("cvIn").textContent = cv.amt ? Number(cv.amt.split(".")[0] || 0).toLocaleString("en-US") + (cv.amt.includes(".") ? "." + cv.amt.split(".")[1] : "") : "0";
+    if (!(murRate(cv.from) > 0 || cv.from === "MUR") || !(murRate(cv.to) > 0 || cv.to === "MUR")) { $("cvOut").textContent = "—"; $("cvRate").textContent = ""; return; }
+    const r = convertAmt(a, cv.from, cv.to);
+    $("cvOut").textContent = fmtAmt(r.out, cv.to);
+    const one = convertAmt(1, cv.from, cv.to);
+    $("cvRate").innerHTML = r.bank
+      ? '<span>At MCB · ' + esc(fmtRate(1, r.bank.c).replace(/[\d.,]+$/, "1")) + ' = Rs <b>' + r.bank.rate.toFixed(2) + '</b></span><span>Market: ' + esc(fmtAmt(r.market, cv.to)) + '</span>'
+      : '<span>Market rate · 1 ' + cv.from + ' = <b>' + esc(fmtRate(one.out, cv.to)) + '</b></span>';
+  }
+  $("cvSwap").addEventListener("click", () => { [cv.from, cv.to] = [cv.to, cv.from]; saveCv(); renderConverter(); });
+  $("cvIn").addEventListener("click", () => {
+    $("cvIn").classList.add("typing"); let fresh = true;
+    openPad({ quick: true, onKey: k => {
+      let v = fresh ? "" : (cv.amt || ""); fresh = false;
+      if (k === "del") v = v.slice(0, -1);
+      else if (k === ".") v = v.includes(".") ? v : (v || "0") + ".";
+      else if (/^\d+$/.test(k) && k.length > 1) v = k;
+      else { if (v.includes(".") && v.split(".")[1].length >= 2) return; if (v.replace(".", "").length >= 10) return; v = v === "0" ? k : v + k; }
+      cv.amt = v; saveCv(); renderConverter();
+    }, onClose: () => { $("cvIn").classList.remove("typing"); if (!cv.amt) { cv.amt = "0"; renderConverter(); } } });
+  });
+  $("cvFromBtn").addEventListener("click", () => openCcy({ pick: c => { cv.from = c; if (cv.to === c) cv.to = c === home() ? (watched()[0] || "USD") : home(); saveCv(); renderConverter(); } }));
+  $("cvToBtn").addEventListener("click", () => openCcy({ pick: c => { cv.to = c; if (cv.from === c) cv.from = c === home() ? (watched()[0] || "USD") : home(); saveCv(); renderConverter(); } }));
+
+  // The app's own number keypad.
+  let pad = null;
+  function openPad(o) {
+    pad = o; $("kQuick").classList.toggle("noquick", !o.quick);
+    $("kpad").classList.toggle("insheet", !!o.inSheet);
+    $("kpad").classList.remove("hidden"); document.body.classList.add("padopen"); document.body.classList.toggle("padsheet", !!o.inSheet);
+  }
+  function closePad() { if (!pad) return; const p = pad; pad = null; $("kpad").classList.add("hidden"); document.body.classList.remove("padopen", "padsheet"); if (p.onClose) p.onClose(); }
+  $("kpad").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || !pad) return;
+    if (b.id === "kDone") return closePad();
+    pad.onKey(b.dataset.q || b.dataset.k);
+  });
+  document.addEventListener("click", e => { if (pad && !e.target.closest("#kpad") && !e.target.closest("[data-padtarget]") && !e.target.closest("#cvIn")) closePad(); }, true);
+
+  // Your currencies.
   function renderFx(net) {
     const H = home(), hm = ccyMeta(H);
+    renderConverter();
     const list = watched().map(c => ({ c, m: ccyMeta(c), ser: seriesHome(c) })).filter(x => x.ser.length);
-    if (!list.length) {
+    if (!st.fx.length) {
       const miss = st.fxStatus && st.fxStatus.missing_keys && st.fxStatus.missing_keys.length;
       $("fxSub").textContent = "";
       $("fxList").innerHTML = '<div class="empty">' + (miss ? "Exchange rates switch on once the rate API keys are added in Supabase." : st.fxTried ? "Couldn't get today's rates yet. They update every morning." : "Loading exchange rates…") + '</div>';
-      $("fxConv").classList.add("hidden");
+      $("fxWorth").innerHTML = "";
       renderHolds(); renderTracker();
       return;
     }
-    const newest = list.map(x => x.ser[x.ser.length - 1].day).sort().pop();
-    $("fxSub").textContent = "Rates of " + new Date(newest + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-    const dp = v => v >= 100 ? 2 : v >= 1 ? 3 : 4;
+    const newest = st.fx[st.fx.length - 1].day;
+    $("fxSub").textContent = (H === "MUR" ? "MCB · " : "") + new Date(newest + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    const favs = st.settings.favCcy || [];
     let html = list.map(({ c, m, ser }) => {
-      const last = ser[ser.length - 1], w = changeSince(ser, 7), mo = changeSince(ser, 30);
-      let detail = "Market rate";
-      if (H === "MUR" && isMcb(c)) { const r = latest({ ccy: c }); detail = "MCB buys at " + r.buy.toFixed(2) + " · sells at " + r.sell.toFixed(2); }
-      else if (H === "MUR" && c !== "MUR") detail = "Market rate (MCB doesn't list " + c + ")";
-      return '<div class="fx"><div class="fxl"><div class="fxc"><b>' + c + '</b> <span>' + esc(m.name) + '</span></div>' +
-        '<div class="fxv num">1 ' + c + ' = ' + esc(fmtF(last.mid, H)).replace(/\.\d+$/, "") + (last.mid.toFixed(dp(last.mid)).match(/\.\d+$/) || [""])[0] + '</div>' +
-        '<div class="fxp">' + (pctPill(w, "week") + " " + pctPill(mo, "month")).trim() + (!w && !mo ? '<span class="sub">Change shows after a few days of rates</span>' : "") + '</div>' +
-        '<div class="sub">' + esc(detail) + '</div></div>' + spark(ser.slice(-31)) + '</div>';
+      const last = ser[ser.length - 1], ch = changeSince(ser, 7) || changeSince(ser, 30);
+      let line;
+      if (H === "MUR" && isMcb(c)) { const r = mcbLast(c); line = 'You get <b class="num">' + r.buy.toFixed(2) + '</b> · pay <b class="num">' + r.sell.toFixed(2) + '</b>'; }
+      else line = '1 ' + c + ' = <b class="num">' + esc(fmtRate(last.mid, H)) + '</b>';
+      const pill = ch && Math.abs(ch.pct) >= 0.005 ? '<span class="pill ' + (ch.pct > 0 ? "bad" : "good") + '">' + (ch.pct > 0 ? "▲ " : "▼ ") + Math.abs(ch.pct).toFixed(1) + '%</span>' : "";
+      return '<button type="button" class="fxrow2" data-cd="' + c + '">' + cflag(c) +
+        '<span class="fxmid"><span class="fxn">' + esc(m.name) + (favs.includes(c) ? ' <span class="star">★</span>' : "") + '</span><span class="fxln">' + line + '</span></span>' +
+        '<span class="fxr">' + spark(ser.slice(-31)) + pill + '</span></button>';
     }).join("");
-    if (net > 0) {
-      const parts = list.map(({ c, ser }) => fmtF(net / ser[ser.length - 1].mid, c));
-      html += '<div class="plansum" style="margin-top:10px"><span>This month\'s left over <b class="num">' + esc(money(net)) + '</b> is worth about <b class="num">' + esc(parts.join(" · ")) + '</b></span></div>';
-    }
-    html += '<div class="sub" style="margin-top:6px">▲ red means that currency got more expensive, so your ' + esc(hm.name) + ' buys less of it. ▼ green means it buys more.</div>';
+    if (!list.length) html = '<div class="empty">Add the currencies you care about with “+ Add”.</div>';
+    html += '<div class="sub fxhint">▲ red: that currency got more expensive, so your ' + esc(hm.name) + ' buys less of it. ▼ green: it buys more. Tap one for its chart.</div>';
     $("fxList").innerHTML = html;
-    const opts = CCY.map(x => x.ccy).filter(c => murRate(c) > 0);
-    const keepFrom = $("cvFrom").value || H, keepTo = $("cvTo").value || list[0].c;
-    if ($("cvFrom").dataset.opts !== opts.join()) {
-      const optHtml = opts.map(c => '<option value="' + c + '">' + c + '</option>').join("");
-      $("cvFrom").innerHTML = optHtml; $("cvTo").innerHTML = optHtml;
-      $("cvFrom").dataset.opts = opts.join();
-      $("cvFrom").value = opts.includes(keepFrom) ? keepFrom : H;
-      $("cvTo").value = opts.includes(keepTo) && keepTo !== $("cvFrom").value ? keepTo : opts.find(c => c !== $("cvFrom").value);
-    }
-    $("fxConv").classList.remove("hidden");
-    convert(); renderHolds(); renderTracker();
+    $("fxWorth").innerHTML = net > 0 && list.length ? '<div class="fxworth">This month\'s left over <b class="num">' + esc(money(net)) + '</b> is worth about <b class="num">' + esc(list.slice(0, 4).map(({ c, ser }) => fmtF(net / ser[ser.length - 1].mid, c)).join(" · ")) + '</b></div>' : "";
+    renderHolds(); renderTracker();
   }
-  function convert() {
-    const amt = parseFloat(String($("cvAmt").value).replace(/[^0-9.]/g, ""));
-    const from = $("cvFrom").value, to = $("cvTo").value;
-    if (!(amt > 0) || !from || !to) { $("cvOut").textContent = "Type an amount to see what you'd get."; return; }
-    if (from === to) { $("cvOut").textContent = "Pick two different currencies."; return; }
-    const used = [];
-    // Into rupees: MCB buys the foreign currency (buy rate). Out of rupees: MCB sells it (sell rate). Otherwise mid rates.
-    let mur;
-    if (from === "MUR") mur = amt;
-    else if (to === "MUR" && isMcb(from)) { const r = mcbLast(from); mur = amt * r.buy; used.push(from + " at " + r.buy.toFixed(3) + " (MCB buys)"); }
-    else { mur = amt * murRate(from); }
-    let out;
-    if (to === "MUR") out = mur;
-    else if (from === "MUR" && isMcb(to)) { const r = mcbLast(to); out = mur / r.sell; used.push(to + " at " + r.sell.toFixed(3) + " (MCB sells)"); }
-    else { out = mur / murRate(to); if (!used.length) used.push("market mid rates"); }
-    $("cvOut").innerHTML = '<b class="num">' + esc(fmtF(out, to)) + '</b><span class="sub"> · using ' + esc(used.join(", ")) + '</span>';
+  $("fxList").addEventListener("click", e => { const b = e.target.closest("[data-cd]"); if (b) openDetail(b.dataset.cd); });
+  $("addCcy").addEventListener("click", () => openCcy({}));
+
+  // Pick or manage currencies.
+  let ccyMode = null;
+  function openCcy(o) { ccyMode = o; $("ccySearch").value = ""; renderCcy(); $("ccyOv").classList.add("open"); }
+  function renderCcy() {
+    const mine = myCcys(), q = $("ccySearch").value.trim().toLowerCase(), pick = ccyMode && ccyMode.pick;
+    const row = (c, act) => '<div class="ccyrow">' + '<button type="button" class="ccysel" data-pick="' + c + '">' + cflag(c) + '<span><b>' + esc(ccyMeta(c).name) + '</b> <span class="sub">' + c + '</span></span></button>' +
+      (act ? '<button type="button" class="pm ' + act + '" data-' + act + '="' + c + '" aria-label="' + (act === "minus" ? "Remove " : "Add ") + esc(ccyMeta(c).name) + '">' + (act === "minus" ? "−" : "+") + '</button>' : "") + '</div>';
+    $("ccyMine").innerHTML = (pick ? row(home(), null).replace("</span></button>", ' · ' + esc(T("your currency")) + '</span></button>') : "") + mine.map(c => row(c, "minus")).join("") || '<div class="sub">None yet.</div>';
+    const others = allCcys().filter(c => c !== home() && !mine.includes(c)).map(c => ({ c, n: ccyMeta(c).name })).filter(x => !q || x.c.toLowerCase().includes(q) || x.n.toLowerCase().includes(q)).sort((a, b) => a.n.localeCompare(b.n));
+    $("ccyAll").innerHTML = others.slice(0, q ? 60 : 25).map(x => row(x.c, "plus")).join("") + (!q && others.length > 25 ? '<div class="sub" style="margin-top:6px">' + others.length + ' ' + esc(T("currencies. Search to find the others.")) + '</div>' : "") + (q && !others.length ? '<div class="sub">' + esc(T("No currency matches that.")) + '</div>' : "");
   }
-  $("cvAmt").addEventListener("input", convert);
-  $("cvFrom").addEventListener("change", () => { if ($("cvFrom").value === $("cvTo").value) $("cvTo").value = [...$("cvTo").options].map(o => o.value).find(c => c !== $("cvFrom").value); convert(); });
-  $("cvTo").addEventListener("change", convert);
+  $("ccySearch").addEventListener("input", renderCcy);
+  async function setMine(list) {
+    st.settings.myCcy = list; render();
+    try { await saveSettings(); } catch (_) {}
+    if (histList().join() !== st.fxHist) { await fetchFx(); render(); }
+  }
+  $("ccyOv").addEventListener("click", e => {
+    const t = e.target.closest("button"); if (!t) { if (e.target === $("ccyOv")) $("ccyOv").classList.remove("open"); return; }
+    if (t.id === "ccyClose") return $("ccyOv").classList.remove("open");
+    const mine = myCcys();
+    if (t.dataset.minus) { st.settings.favCcy = (st.settings.favCcy || []).filter(c => c !== t.dataset.minus); setMine(mine.filter(c => c !== t.dataset.minus)); renderCcy(); return; }
+    if (t.dataset.plus) { setMine([...mine, t.dataset.plus]); if (!(ccyMode && ccyMode.pick)) { toast(T("Added") + " · " + ccyMeta(t.dataset.plus).name); renderCcy(); return; } }
+    const c = t.dataset.pick || t.dataset.plus;
+    if (c && ccyMode && ccyMode.pick) { $("ccyOv").classList.remove("open"); ccyMode.pick(c); }
+    else if (c) { $("ccyOv").classList.remove("open"); openDetail(c); }
+  });
+
+  // One currency in detail.
+  let cdCcy = null, cdDays = 30;
+  function openDetail(c) { cdCcy = c; const ser = seriesHome(c); cdDays = ser.length > 1 ? 30 : 7; renderDetail(); $("ccyDetOv").classList.add("open"); }
+  function renderDetail() {
+    const c = cdCcy, H = home(), m = ccyMeta(c), full = seriesHome(c);
+    if (!full.length) return;
+    const last = full[full.length - 1], cut = new Date(new Date(last.day + "T12:00:00").getTime() - cdDays * 86400e3).toISOString().slice(0, 10);
+    const ser = full.filter(r => r.day >= cut), first = ser[0];
+    $("cdName").textContent = m.name + " · " + c;
+    $("cdBig").textContent = "1 " + c + " = " + fmtRate(last.mid, H);
+    const pct = ser.length > 1 ? (last.mid - first.mid) / first.mid * 100 : null;
+    $("cdChg").innerHTML = pct == null || Math.abs(pct) < 0.005 ? "" : '<span class="pill ' + (pct > 0 ? "bad" : "good") + '">' + (pct > 0 ? "▲ " : "▼ ") + Math.abs(pct).toFixed(1) + "% " + esc(T("since")) + " " + esc(new Date(first.day + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })) + '</span>';
+    const spanDays = (new Date(last.day) - new Date(full[0].day)) / 86400e3;
+    $("cdRange").innerHTML = [[7, "1 week"], [30, "1 month"], [90, "3 months"]].map(([d, l]) => '<button type="button" class="chip" data-days="' + d + '" aria-pressed="' + (cdDays === d) + '"' + (d > 7 && spanDays < d / 3 && d !== 30 ? " disabled" : "") + '>' + esc(T(l)) + '</button>').join("");
+    // MCB's two prices when MCB lists it (and home is rupees); otherwise the market line.
+    const bank = H === "MUR" && isMcb(c);
+    const lines = bank
+      ? [{ k: "sell", col: "var(--warn)", label: "Bank charges you" }, { k: "buy", col: "var(--accent)", label: "Bank pays you" }].map(L => ({ ...L, pts: st.fx.filter(r => r.ccy === c && r.source === "mcb" && r.day >= cut).map(r => ({ day: r.day, v: r[L.k] })) }))
+      : [{ col: "var(--accent)", label: "Market rate", pts: ser.map(r => ({ day: r.day, v: r.mid })) }];
+    $("cdChart").innerHTML = bigChart(lines);
+    $("cdLegend").innerHTML = lines.map(L => '<span><i style="background:' + L.col + '"></i>' + esc(T(L.label)) + '</span>').join("");
+    if (bank) { const r = mcbLast(c); $("cdExplain").innerHTML = '<div class="cdex"><b class="num">Rs ' + r.buy.toFixed(2) + '</b>' + esc(T("You give the bank")) + " " + c + " → " + esc(T("you get this for each.")) + '</div><div class="cdex"><b class="num">Rs ' + r.sell.toFixed(2) + '</b>' + esc(T("You get")) + " " + c + " " + esc(T("from the bank → you pay this for each.")) + '</div>'; }
+    else $("cdExplain").innerHTML = '<div class="cdex"><b class="num">' + esc(fmtRate(last.mid, H)) + '</b>' + esc(T("The market rate between banks. Banks and exchange shops add a margin on top, so expect a little less when you change money.")) + '</div>';
+    const fav = (st.settings.favCcy || []).includes(c), mine = myCcys().includes(c);
+    $("cdFav").textContent = !mine ? T("+ Add to your currencies") : fav ? "★ " + T("Favourite") : "☆ " + T("Favourite");
+  }
+  function bigChart(lines) {
+    const W = 320, H = 150, P = 10, all = lines.flatMap(L => L.pts.map(p => p.v)).filter(v => v > 0);
+    if (all.length < 2) return '<div class="sub cdempty">' + esc(T("The chart fills in as rates are saved each day.")) + '</div>';
+    const days = [...new Set(lines.flatMap(L => L.pts.map(p => p.day)))].sort(), t0 = new Date(days[0]).getTime(), t1 = new Date(days[days.length - 1]).getTime() || t0 + 1;
+    const mn = Math.min(...all), mx = Math.max(...all), pad = (mx - mn) * 0.12 || mx * 0.01, lo = mn - pad, hi = mx + pad;
+    const x = d => P + (W - 2 * P - 36) * ((new Date(d).getTime() - t0) / ((t1 - t0) || 1)), y = v => P + (H - 2 * P - 14) * (1 - (v - lo) / (hi - lo));
+    let g = "";
+    for (let i = 0; i < 4; i++) { const v = hi - (hi - lo) * i / 3, yy = y(v); g += '<line x1="' + P + '" x2="' + (W - 36) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--line)"/><text x="' + (W - 2) + '" y="' + (yy + 3) + '" text-anchor="end" font-size="10" fill="var(--muted)">' + v.toFixed(fxDp(v)) + '</text>'; }
+    for (const L of lines) { const pts = L.pts.filter(p => p.v > 0); if (pts.length) g += '<path d="' + pts.map((p, i) => (i ? "L" : "M") + x(p.day).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ") + '" fill="none" stroke="' + L.col + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'; }
+    const lab = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    g += '<text x="' + P + '" y="' + (H - 2) + '" font-size="10" fill="var(--muted)">' + lab(days[0]) + '</text><text x="' + (W - 36) + '" y="' + (H - 2) + '" text-anchor="end" font-size="10" fill="var(--muted)">' + lab(days[days.length - 1]) + '</text>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="cdsvg" role="img" aria-label="Rate chart">' + g + '</svg>';
+  }
+  $("cdRange").addEventListener("click", e => { const b = e.target.closest("[data-days]"); if (b && !b.disabled) { cdDays = Number(b.dataset.days); renderDetail(); } });
+  $("cdClose").addEventListener("click", () => $("ccyDetOv").classList.remove("open"));
+  $("ccyDetOv").addEventListener("click", e => { if (e.target === $("ccyDetOv")) $("ccyDetOv").classList.remove("open"); });
+  // Rate alerts.
+  const al = { ccy: null, op: "above", val: "" };
+  async function openAlert(c) {
+    al.ccy = c; const now = inHome(c) || 0;
+    al.op = "above"; al.val = String(Math.round(now * 1.01 * (now >= 1 ? 100 : 10000)) / (now >= 1 ? 100 : 10000));
+    $("alTitle").textContent = T("Tell me when 1") + " " + c + " " + T("is…");
+    $("alNow").textContent = T("Right now") + ": 1 " + c + " = " + fmtRate(now, home());
+    $("alErr").textContent = ""; $("alList").innerHTML = "";
+    syncAlert(); $("alertOv").classList.add("open");
+    const { data } = await sb.from("rate_alerts").select("*").eq("ccy", c);
+    renderAlertList((data || []).filter(a => a.user_id === undefined || a.user_id === st.user.id));
+  }
+  function renderAlertList(list) {
+    $("alList").innerHTML = list.length ? '<div class="shlbl" style="margin-top:12px">' + esc(T("Your alerts")) + '</div>' + list.map(a => '<div class="alrow"><span>' + esc(T(a.op === "above" ? "Above" : "Below")) + ' <b class="num">' + esc(fmtRate(Number(a.value), a.home)) + '</b>' + (a.fired_at ? ' <span class="pill good">' + esc(T("happened")) + '</span>' : "") + '</span><button type="button" class="iconb" data-aldel="' + esc(a.id) + '" aria-label="Delete alert">' + BIN + '</button></div>').join("") : "";
+  }
+  function syncAlert() {
+    document.querySelectorAll("#alOp button").forEach(b => b.classList.toggle("on", b.dataset.op === al.op));
+    $("alVal").textContent = (ccyMeta(home()).sym) + " " + (al.val || "0");
+  }
+  $("alOp").addEventListener("click", e => { const b = e.target.closest("[data-op]"); if (b) { al.op = b.dataset.op; syncAlert(); } });
+  $("alVal").addEventListener("click", () => {
+    let fresh = true; $("alVal").classList.add("typing");
+    openPad({ quick: false, inSheet: true, onKey: k => {
+      let v = fresh ? "" : al.val; fresh = false;
+      if (k === "del") v = v.slice(0, -1); else if (k === ".") v = v.includes(".") ? v : (v || "0") + "."; else { if (v.includes(".") && v.split(".")[1].length >= 4) return; if (v.length >= 10) return; v = v === "0" ? k : v + k; }
+      al.val = v; syncAlert();
+    }, onClose: () => $("alVal").classList.remove("typing") });
+  });
+  $("alCancel").addEventListener("click", () => { closePad(); $("alertOv").classList.remove("open"); });
+  $("alList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-aldel]"); if (!b) return;
+    await sb.from("rate_alerts").delete().eq("id", b.dataset.aldel);
+    b.closest(".alrow").remove(); toast(T("Alert removed"));
+  });
+  $("alSet").addEventListener("click", async () => {
+    closePad();
+    const v = parseFloat(al.val);
+    if (!(v > 0)) { $("alErr").textContent = T("Type a rate above zero."); return; }
+    $("alSet").disabled = true;
+    try {
+      const sub = await pushSub();
+      if (!sub) { $("alErr").textContent = pushOK() ? T("Allow notifications for My Money so it can tell you.") : (isIOS && !standalone ? T("On iPhone, add My Money to your Home Screen first (Share → Add to Home Screen), then set alerts from there.") : T("This browser can't show notifications.")); return; }
+      const { data: row } = await sb.from("push_subs").select("daily").eq("endpoint", sub.endpoint).maybeSingle();
+      await saveReminder(sub, row ? row.daily !== false : false);
+      const { error } = await sb.from("rate_alerts").insert({ ccy: al.ccy, home: home(), op: al.op, value: v, lang: (window.I18N && I18N.lang) || "en", user_id: st.user.id });
+      if (error) throw error;
+      $("alertOv").classList.remove("open");
+      toast(T("Alert set. You'll get a notification when it happens."));
+    } catch (_) { $("alErr").textContent = netMsg(); }
+    finally { $("alSet").disabled = false; }
+  });
+  $("cdAlert").addEventListener("click", () => { $("ccyDetOv").classList.remove("open"); openAlert(cdCcy); });
+
+  $("cdFav").addEventListener("click", async () => {
+    const c = cdCcy, mine = myCcys();
+    if (!mine.includes(c)) { await setMine([...mine, c]); toast(T("Added") + " · " + ccyMeta(c).name); }
+    else { const f = st.settings.favCcy || []; st.settings.favCcy = f.includes(c) ? f.filter(x => x !== c) : [c, ...f]; render(); saveSettings().catch(() => {}); }
+    renderDetail();
+  });
 
 
 
@@ -2186,12 +2405,34 @@
   /* ---------- entry sheet ---------- */
   const ed = { planId: null, id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, abort: null, fromReceipt: false };
 
+  // Amounts typed in another currency (on a trip): saved in the home currency, with the original kept.
+  function entryRate(c, type) {
+    if (c === home()) return 1;
+    // At MCB, paying in a foreign currency means the bank sells it to you; receiving it means the bank buys it.
+    if (home() === "MUR" && isMcb(c)) { const r = mcbLast(c); return type === "income" ? r.buy : r.sell; }
+    return inHome(c);
+  }
+  function syncCcy() {
+    const c = ed.ccy || home(), foreign = c !== home();
+    $("fCcy").innerHTML = cflag(c) + '<span>' + c + '</span>';
+    $("fCcy").classList.toggle("foreign", foreign);
+    const a = parseFloat(String($("fAmt").value).replace(/[^0-9.]/g, ""));
+    if (!foreign) { $("fConv").classList.add("hidden"); return; }
+    const rate = ed.origRate || entryRate(c, ed.type);
+    $("fConv").classList.remove("hidden");
+    $("fConv").innerHTML = rate > 0 ? (a > 0 ? '= <b class="num">' + esc(money(a * rate)) + '</b> · ' : "") + esc(T("at")) + " 1 " + c + " = " + esc(fmtRate(rate, home())) + (ed.origRate ? "" : " " + esc(T("today"))) + '. ' + esc(T("Both amounts are kept.")) : esc(T("No rate for this currency yet."));
+  }
+  $("fAmt").addEventListener("input", () => { if (ed.ccy && ed.ccy !== home()) syncCcy(); });
+  $("fCcy").addEventListener("click", () => openCcy({ pick: c => { if (c !== ed.ccy) ed.origRate = null; ed.ccy = c; syncCcy(); } }));
+
   function openEntry(opts) {
     Object.assign(ed, { planId: null, id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, fromReceipt: false }, opts || {});
     const t = opts && opts.tx;
     if (t) { Object.assign(ed, { id: t.id, type: t.type, category: t.category, receiptPath: t.receipt_path || null }); const lp = st.plans.find(x => x.paid_tx_id === t.id); ed.planId = lp ? lp.id : null; }
     $("entryTitle").textContent = t ? "Edit entry" : ed.fromReceipt ? "New receipt" : ed.type === "income" ? "Money in" : "New expense";
-    $("fAmt").value = t ? String(t.amount) : "";
+    ed.ccy = t && t.orig ? t.orig.ccy : home(); ed.origRate = t && t.orig ? t.orig.rate : null;
+    $("fAmt").value = t ? String(t.orig ? t.orig.amount : t.amount) : "";
+    syncCcy();
     $("fDate").value = t ? t.date : today();
     $("fNote").value = t ? (t.note || "") : "";
     $("fErr").textContent = "";
@@ -2229,7 +2470,7 @@
   }
 
   $("fDate").addEventListener("change", () => { if (ed.repeat) syncRepeat(); });
-  $("typeToggle").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (ed.type !== b.dataset.t) { ed.type = b.dataset.t; ed.category = null; ed.suggested = null; if (ed.type === "income") ed.planId = null; syncType(); } });
+  $("typeToggle").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (ed.type !== b.dataset.t) { ed.type = b.dataset.t; ed.category = null; ed.suggested = null; if (ed.type === "income") ed.planId = null; syncType(); if (ed.ccy !== home()) syncCcy(); } });
   $("chips").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "chipAdd") { $("newCatRow").classList.remove("hidden"); $("newCat").focus(); return; }
@@ -2264,7 +2505,15 @@
         if (up.error) { if (isNetErr(up.error)) { $("fErr").textContent = T("Receipt photos need internet. Remove the photo to save now, or try again when you're online."); return; } throw up.error; }
         receipt_path = path;
       }
-      const row = { type: ed.type, amount: Math.round(amt * 100) / 100, category: ed.category, note: $("fNote").value.trim().slice(0, 120), date: $("fDate").value, receipt_path };
+      let orig = null, homeAmt = amt;
+      if (ed.ccy && ed.ccy !== home()) {
+        const rate = ed.origRate || entryRate(ed.ccy, ed.type);
+        if (!(rate > 0)) { $("fErr").textContent = T("No rate for this currency yet."); return; }
+        orig = { ccy: ed.ccy, amount: Math.round(amt * 100) / 100, rate };
+        homeAmt = amt * rate;
+      }
+      const row = { type: ed.type, amount: Math.round(homeAmt * 100) / 100, category: ed.category, note: $("fNote").value.trim().slice(0, 120), date: $("fDate").value, receipt_path };
+      if (orig) row.orig = orig;
       const prevTx = ed.id ? st.txs.find(t => t.id === ed.id) : null;
       let rule = null;
       if (!ed.id && ed.repeat) rule = { id: uuid(), every: ed.repeat, type: row.type, amount: row.amount, category: row.category, note: row.note, start: row.date, upto: row.date };

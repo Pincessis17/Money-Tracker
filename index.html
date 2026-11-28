@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=56">
+<link rel="stylesheet" href="style.css?v=57">
 <script>try{var t=localStorage.getItem("mm-theme");if(["sky","blush","emerald","ember","midnight","onyx"].indexOf(t)>-1)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="signedout">
@@ -246,30 +246,27 @@
   </section>
 
   <section class="view hidden" id="view-rates" aria-label="Currencies">
-    <header class="pagehead"><h1 class="display">Currencies</h1><span class="sub" id="fxSub"></span></header>
-    <section class="card" id="trackCard">
-      <div class="card-head"><h2>Currency tracker</h2><button type="button" class="pillbtn" id="addTrack">+ Track a currency</button></div>
-      <div id="trackList"></div>
+    <div class="fxhead">
+      <div class="fxtop"><h1 class="display">Currencies</h1><span class="sub" id="fxSub"></span></div>
+      <div class="cvl"><button type="button" class="cpill" id="cvFromBtn" aria-label="Change the currency you have"></button><button type="button" class="cvnum" id="cvIn" aria-label="Amount to convert, tap to type">100</button></div>
+      <div class="cvsep"><button type="button" class="swapb" id="cvSwap" aria-label="Swap the two currencies">⇅</button><span></span></div>
+      <div class="cvl"><button type="button" class="cpill" id="cvToBtn" aria-label="Change the currency you want"></button><div class="cvnum out num" id="cvOut" aria-live="polite">—</div></div>
+      <div class="cvrate" id="cvRate"></div>
+    </div>
+    <section class="card" id="myFxCard">
+      <div class="card-head"><h2>Your currencies</h2><button type="button" class="pillbtn" id="addCcy">+ Add</button></div>
+      <div id="fxList"></div>
     </section>
+    <div id="fxWorth"></div>
     <section class="card hold" id="fxCard">
       <div class="card-head"><h2>My foreign money</h2><button type="button" class="pillbtn" id="addHold">+ Add exchange</button></div>
       <div id="holdList"></div>
     </section>
-    <section class="card">
-      <div class="card-head"><h2>Today's rates</h2></div>
-      <div id="fxList"></div>
+    <section class="card" id="trackCard">
+      <div class="card-head"><h2>Currency tracker</h2><button type="button" class="pillbtn" id="addTrack">+ Track a currency</button></div>
+      <div id="trackList"></div>
     </section>
-    <section class="card fxconv hidden" id="fxConv">
-      <div class="card-head"><h2>Convert</h2></div>
-      <div class="fxrow">
-        <input id="cvAmt" class="search num" inputmode="decimal" placeholder="Amount" aria-label="Amount to convert">
-        <select id="cvFrom" class="search" aria-label="From currency"></select>
-        <span aria-hidden="true">→</span>
-        <select id="cvTo" class="search" aria-label="To currency"></select>
-      </div>
-      <div id="cvOut" class="cvout"></div>
-    </section>
-    <div class="sub fxsrc">MCB rates via <a href="https://allratestoday.com/" target="_blank" rel="noopener">AllRatesToday</a> · Market rates via <a href="https://fxfeed.io/" target="_blank" rel="noopener">fxfeed</a>. Indicative only.</div>
+    <div class="sub fxsrc">MCB rates via <a href="https://allratestoday.com/" target="_blank" rel="noopener">AllRatesToday</a> · Market rates via <a href="https://fxfeed.io/" target="_blank" rel="noopener">fxfeed</a>. Updated twice a day. Indicative only.</div>
   </section>
 </div>
 
@@ -314,10 +311,11 @@
       <button type="button" data-t="expense" class="out">Expense</button>
       <button type="button" data-t="income" class="in">Money in</button>
     </div>
-    <div class="row2">
-      <div class="field"><label for="fAmt">Amount (<span class="curLbl">Rs</span>)</label><input id="fAmt" class="big" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+    <div class="row2" id="amtDateRow">
+      <div class="field"><label for="fAmt">Amount</label><div class="amtrow"><button type="button" class="eccy" id="fCcy" aria-label="Currency of this amount">Rs</button><input id="fAmt" class="big" inputmode="decimal" placeholder="0.00" autocomplete="off"></div></div>
       <div class="field"><label for="fDate">Date</label><input id="fDate" type="date"></div>
     </div>
+    <div class="fconv hidden" id="fConv"></div>
     <div class="field"><label for="fNote" id="fNoteLbl">Where / what</label><input id="fNote" placeholder="e.g. Winners supermarket" autocomplete="off"></div>
     <div id="planPick" class="hidden"><div class="ask" style="margin-bottom:8px">Is this paying for one of your plans?</div><div class="chips" id="planChips"></div></div>
     <div class="ask" id="askLbl">What does this fall under?</div>
@@ -367,6 +365,59 @@
     <div class="err" id="pwErr" role="alert"></div>
     <div class="actions"><div class="right"><button type="submit" class="btn primary" id="pwSave">Save new password</button></div></div>
   </form>
+</div>
+
+<!-- Number keypad (converter, alerts, amounts) -->
+<div class="kpad hidden" id="kpad" role="dialog" aria-label="Number keypad">
+  <div class="kgrid">
+    <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+    <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+    <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+    <button type="button" data-k=".">.</button><button type="button" data-k="0">0</button><button type="button" data-k="del" class="kdel" aria-label="Delete"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/></svg></button>
+  </div>
+  <div class="krow" id="kQuick"><button type="button" data-q="100">100</button><button type="button" data-q="500">500</button><button type="button" data-q="1000">1,000</button><button type="button" class="kdone" id="kDone">Done</button></div>
+</div>
+
+<!-- Pick or manage currencies -->
+<div class="overlay" id="ccyOv" role="dialog" aria-modal="true" aria-labelledby="ccyTitle">
+  <div class="sheet">
+    <h2 id="ccyTitle" class="hidden">Currencies</h2>
+    <div class="shlbl">Your currencies</div>
+    <div id="ccyMine"></div>
+    <div class="shlbl" style="margin-top:14px">Add new</div>
+    <input id="ccySearch" class="search" placeholder="Search a currency" aria-label="Search a currency" autocomplete="off">
+    <div id="ccyAll"></div>
+    <div class="actions"><div class="right"><button type="button" class="btn" id="ccyClose">Close</button></div></div>
+  </div>
+</div>
+
+<!-- One currency in detail -->
+<div class="overlay" id="ccyDetOv" role="dialog" aria-modal="true" aria-labelledby="cdName">
+  <div class="sheet">
+    <div class="cdhead"><div><div class="sub" id="cdName"></div><div class="cdbig num" id="cdBig"></div></div><span id="cdChg"></span></div>
+    <div class="chips" id="cdRange"></div>
+    <div id="cdChart"></div>
+    <div class="cdlegend" id="cdLegend"></div>
+    <div id="cdExplain"></div>
+    <div class="actions">
+      <button type="button" class="btn" id="cdFav">☆ Favourite</button>
+      <button type="button" class="btn" id="cdAlert">🔔 Alert me</button>
+      <div class="right"><button type="button" class="btn primary" id="cdClose">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Rate alert -->
+<div class="overlay" id="alertOv" role="dialog" aria-modal="true" aria-labelledby="alTitle">
+  <div class="sheet">
+    <h2 id="alTitle">Tell me when 1 USD is…</h2>
+    <div class="typetoggle" id="alOp"><button type="button" data-op="above">Above</button><button type="button" data-op="below">Below</button></div>
+    <button type="button" class="alval num" id="alVal" data-padtarget aria-label="Alert value, tap to type">—</button>
+    <div class="sub" id="alNow" style="text-align:center"></div>
+    <div id="alList"></div>
+    <div class="err" id="alErr"></div>
+    <div class="actions"><div class="right"><button type="button" class="btn ghost" id="alCancel">Cancel</button><button type="button" class="btn primary" id="alSet">Set alert</button></div></div>
+  </div>
 </div>
 
 <div class="overlay" id="stmOv" role="dialog" aria-modal="true" aria-labelledby="stmTitle">
@@ -661,10 +712,10 @@
   <div class="wbskip">Tap to skip</div>
   <div class="wbbar"><i></i></div>
 </div>
-<script src="i18n.js?v=56"></script>
+<script src="i18n.js?v=57"></script>
 <script src="supabase.js"></script>
-<script src="config.js?v=56"></script>
-<script src="vault.js?v=56"></script>
-<script src="app.js?v=56"></script>
+<script src="config.js?v=57"></script>
+<script src="vault.js?v=57"></script>
+<script src="app.js?v=57"></script>
 </body>
 </html>

@@ -1,8 +1,10 @@
 // Daily reminders for My Money.
 // GET  -> the public key phones need to sign up for notifications (made once, kept in app_keys).
-// POST -> run by the scheduler every 15 minutes: sends "Did you spend anything today?" to each
-//         phone whose chosen time has passed today, at most once a day, and not if they already
-//         added something today. Nothing about anyone's money is read or sent.
+// POST -> run by the scheduler every 15 minutes:
+//   1. sends "Did you spend anything today?" to each phone whose chosen time has passed today,
+//      at most once a day, and not if they already added something today;
+//   2. checks rate alerts ("tell me when 1 USD is above Rs 48") against today's rates, once each.
+// Nothing about anyone's money is read or sent.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -10,6 +12,23 @@ import webpush from "npm:web-push@3.6.7";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+const ALERT: Record<string, (c: string, now: string, op: string, v: string) => string> = {
+  en: (c, now, op, v) => `1 ${c} is now ${now}, ${op === "above" ? "above" : "below"} your ${v}.`,
+  fr: (c, now, op, v) => `1 ${c} vaut maintenant ${now}, ${op === "above" ? "au-dessus de" : "en dessous de"} vos ${v}.`,
+  mfe: (c, now, op, v) => `1 ${c} aster vo ${now}, ${op === "above" ? "plis ki" : "mwins ki"} ou ${v}.`,
+};
+const SYM: Record<string, string> = { MUR: "Rs", USD: "$", EUR: "€", GBP: "£", GHS: "GH₵", ZAR: "R", NGN: "₦", KES: "KSh", INR: "₹" };
+const fmt = (v: number, c: string) => (SYM[c] ? SYM[c] + (SYM[c].length > 1 ? " " : "") : c + " ") + v.toFixed(v >= 100 ? 2 : v >= 1 ? 3 : 4);
+
+// Today's price of 1 unit of each currency in rupees: MCB's middle price where MCB lists it, else the market rate.
+async function murRates() {
+  const since = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10);
+  const { data } = await db.from("fx_rates").select("day, ccy, source, mid").gte("day", since).order("day", { ascending: true });
+  const out: Record<string, number> = { MUR: 1 }, mcb: Record<string, number> = {};
+  for (const r of data || []) { if (r.source === "mcb") mcb[r.ccy] = Number(r.mid); else out[r.ccy] = Number(r.mid); }
+  return { ...out, ...mcb };
+}
 
 const TEXT: Record<string, { title: string; body: string }> = {
   en: { title: "My Money", body: "Did you spend anything today? Tap to add it." },
@@ -42,8 +61,30 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails("mailto:addaiprincessnhyira@gmail.com", k.public_key, k.private_key);
     const { data: subs, error } = await db.from("push_subs").select("*");
     if (error) throw error;
-    let sent = 0, removed = 0;
+    let sent = 0, removed = 0, alerted = 0;
+    const send = async (s: any, payload: unknown) => {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 12 * 3600 }); return true; }
+      catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) { await db.from("push_subs").delete().eq("id", s.id); removed++; } return false; }
+    };
+
+    // Rate alerts.
+    const { data: alerts } = await db.from("rate_alerts").select("*").is("fired_at", null);
+    if (alerts && alerts.length) {
+      const R = await murRates();
+      for (const a of alerts) {
+        const c = R[a.ccy], h = R[a.home]; if (!(c > 0 && h > 0)) continue;
+        const now = c / h, hit = a.op === "above" ? now >= Number(a.value) : now <= Number(a.value);
+        if (!hit) continue;
+        const mine = (subs || []).filter(s => s.user_id === a.user_id);
+        const lang = ALERT[a.lang] ? a.lang : "en";
+        for (const s of mine) await send(s, { title: "My Money · " + a.ccy, body: ALERT[lang](a.ccy, fmt(now, a.home), a.op, fmt(Number(a.value), a.home)), url: "./?tab=rates", tag: "alert-" + a.id });
+        await db.from("rate_alerts").update({ fired_at: new Date().toISOString(), fired_value: now }).eq("id", a.id);
+        alerted++;
+      }
+    }
+
     for (const s of subs || []) {
+      if (s.daily === false) continue;
       const now = localNow(s.tz);
       if (now.time < s.remind_at || s.last_sent === now.date || s.last_active === now.date) continue;
       const t = TEXT[s.lang] || TEXT.en;
@@ -58,7 +99,7 @@ Deno.serve(async (req) => {
         else await db.from("push_subs").update({ last_sent: now.date }).eq("id", s.id); // don't retry all day
       }
     }
-    return json({ checked: subs?.length || 0, sent, removed });
+    return json({ checked: subs?.length || 0, sent, removed, alerted });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }

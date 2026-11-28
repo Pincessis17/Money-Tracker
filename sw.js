@@ -1,6 +1,6 @@
 // Keeps the app shell available offline; always tries the network first so updates arrive.
-const CACHE = "my-money-v56";
-const SHELL = ["./", "index.html", "style.css?v=56", "app.js?v=56", "i18n.js?v=56", "config.js?v=56", "vault.js?v=56", "supabase.js", "manifest.webmanifest", "icons/icon-192.png", "vendor/great-vibes.woff2"];
+const CACHE = "my-money-v57";
+const SHELL = ["./", "index.html", "style.css?v=57", "app.js?v=57", "i18n.js?v=57", "config.js?v=57", "vault.js?v=57", "supabase.js", "manifest.webmanifest", "icons/icon-192.png", "vendor/great-vibes.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
@@ -24,7 +24,7 @@ self.addEventListener("notificationclick", e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.postMessage({ type: "add-expense" }); return c.focus(); }
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.postMessage({ type: /add=expense/.test(url) ? "add-expense" : /tab=rates/.test(url) ? "open-rates" : "open" }); return c.focus(); }
     return self.clients.openWindow(url);
   }));
 });

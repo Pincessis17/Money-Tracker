@@ -21,12 +21,12 @@
       select() { return o }, order() { return o }, gte() { return o }, in() { return o },
       maybeSingle() { single = true; return o }, single() { single = true; return o },
       insert(r) { op = "insert"; row = r; return o }, update(r) { op = "update"; row = r; return o }, upsert(r, opt) { op = "upsert"; row = r; o.conflict = opt && opt.onConflict; return o }, delete() { op = "delete"; return o },
-      eq(c, v) { col = c; val = v; return o },
+      eq(c, v) { col = c; val = v; return o }, is(c, v) { col = c; val = v; return o }, limit() { return o },
       then(res, rej) {
         if (down()) { setTimeout(() => res(FAIL), 30); return; }
         const db = load(); db[t] = db[t] || []; let data = null;
-        if (op === "select") { const rows = col ? db[t].filter(x => x[col] === val) : db[t].slice(); data = single ? (rows[0] || null) : rows; }
-        if (op === "insert") { const r = { ...row }; if (t === "vault") r.user_id = "u1"; db[t].push(r); data = r; }
+        if (op === "select") { const rows = col ? db[t].filter(x => (x[col] ?? null) === val) : db[t].slice(); data = single ? (rows[0] || null) : rows; }
+        if (op === "insert") { const r = { id: row.id || ("m" + Math.random().toString(36).slice(2)), ...row }; if (t === "vault") r.user_id = "u1"; db[t].push(r); data = r; }
         if (op === "upsert") { const k = o.conflict || (row.id ? "id" : "user_id"); const i = db[t].findIndex(x => x[k] === row[k]); if (i >= 0) db[t][i] = { ...db[t][i], ...row }; else db[t].push({ ...row, created_at: row.created_at || new Date().toISOString() }); }
         if (op === "update") { db[t] = db[t].map(x => x[col] === val ? { ...x, ...row } : x); }
         if (op === "delete") { db[t] = db[t].filter(x => x[col] !== val); }

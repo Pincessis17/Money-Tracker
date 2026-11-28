@@ -935,16 +935,22 @@
     return b;
   }
   const acctsUsed = () => st.txs.some(t => t.acct) || st.moves.length || accts().some(a => Number(a.start)) || st.debts.some(d => d.acct) || st.goals.some(g => (g.ins || []).some(x => x.acct));
+  // Money kept in other currencies, as one chip on Home that opens the cards.
+  function cardsChip() {
+    const cs = st.cards || []; if (!cs.length) return "";
+    let w = 0; for (const cd of cs) { const s = cardStats(cd); if (s.worth != null) w += s.worth; }
+    return '<button type="button" class="acct" data-cards="1"><span class="aic">💳</span><span class="an">' + esc(T("Foreign savings")) + '</span><b class="num">≈ ' + esc(fmtHome0(w)) + '</b></button>';
+  }
   function renderAccts() {
-    if (!acctsUsed()) { $("acctStrip").innerHTML = ""; return; }
-    $("acctStrip").innerHTML = accts().map(a => { const b = acctBalance(a.id); return '<button type="button" class="acct" data-acct="' + esc(a.id) + '"><span class="aic">' + esc(a.icon) + '</span><span class="an">' + esc(a.name) + '</span><b class="num' + (b < 0 ? " neg" : "") + '">' + esc(money(b)) + '</b></button>'; }).join("") +
+    if (!acctsUsed()) { $("acctStrip").innerHTML = cardsChip(); return; }
+    $("acctStrip").innerHTML = cardsChip() + accts().map(a => { const b = acctBalance(a.id); return '<button type="button" class="acct" data-acct="' + esc(a.id) + '"><span class="aic">' + esc(a.icon) + '</span><span class="an">' + esc(a.name) + '</span><b class="num' + (b < 0 ? " neg" : "") + '">' + esc(money(b)) + '</b></button>'; }).join("") +
       '<button type="button" class="acct move" data-move="1"><span class="aic">⇄</span><span class="an">' + esc(T("Move money")) + '</span></button>';
   }
   function renderAcctChips() {
     $("acctChips").innerHTML = accts().map(a => '<button type="button" class="chip" data-a="' + esc(a.id) + '" aria-pressed="' + (ed.acct === a.id) + '">' + esc(a.icon + " " + a.name) + '</button>').join("");
   }
   $("acctChips").addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; ed.acct = ed.acct === b.dataset.a ? "" : b.dataset.a; renderAcctChips(); });
-  $("acctStrip").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.move) openMove(); else openAcct(b.dataset.acct); });
+  $("acctStrip").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.cards) { showTab("rates"); setTimeout(() => $("cardsCard").scrollIntoView({ behavior: "smooth", block: "start" }), 80); } else if (b.dataset.move) openMove(); else openAcct(b.dataset.acct); });
   $("openAccts").addEventListener("click", () => { $("setOv").classList.remove("open"); openAcctList(); });
 
   // A general sheet: html in, handlers out.
@@ -3645,6 +3651,18 @@
         body: sa.map(x => [x.title, x.due_date ? T("by") + " " + shortDate(x.due_date) : "", M$(x.amount), x.done ? T("Paid") : T("Not paid yet")]),
         columnStyles: { 0: { fontStyle: "bold" }, 1: { textColor: C.muted }, 2: { halign: "right" }, 3: { halign: "right" } },
         didParseCell: d => { base.didParseCell(d); if (d.section === "body" && d.column.index === 3 && sa[d.row.index].done) { d.cell.styles.textColor = C.good; d.cell.styles.fontStyle = "bold"; } } });
+      after();
+    }
+
+    // money kept in other currencies, as of today
+    const cs = (st.cards || []).map(cd => ({ cd, s: cardStats(cd) })).filter(x => x.s.bal > 0);
+    if (cs.length) {
+      heading(T("My cards"), T("as of today"));
+      const nf = n => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      doc.autoTable({ ...base, startY: y, head: [[T("Card").toUpperCase(), T("In it").toUpperCase(), T("Worth today").toUpperCase(), T("Vs what you paid").toUpperCase()]],
+        body: cs.map(({ cd, s }) => [((cd.bank || T("My card")) + "\n" + (cd.name || "")).trim(), cd.ccy + " " + nf(s.bal), s.worth != null ? M$(s.worth) : "—", s.g ? (s.g.gain >= 0 ? "+" : "−") + M$(Math.abs(s.g.gain)) : "—"]),
+        columnStyles: { 0: { fontStyle: "bold" }, 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right", fontStyle: "bold" } },
+        didParseCell: d => { base.didParseCell(d); const g = d.section === "body" && d.column.index === 3 && cs[d.row.index].s.g; if (g) d.cell.styles.textColor = g.gain >= 0 ? C.good : C.bad; } });
       after();
     }
 

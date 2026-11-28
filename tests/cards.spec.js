@@ -71,3 +71,20 @@ test("older tracker and exchange entries become one card per currency, once", as
   await page.click('[data-tab="rates"]');
   await expect(page.locator("#cardsList .bcard")).toHaveCount(2);
 });
+
+test("cards show on Home and in the PDF statement", async ({ page }) => {
+  await openRates(page, { seed: "fxold" });
+  await expect(page.locator("#cardsList .bcard")).toHaveCount(2);
+  await page.click('[data-tab="home"]');
+  const chip = page.locator('#acctStrip [data-cards]');
+  await expect(chip).toContainText("Foreign savings");
+  await expect(chip).toContainText("≈ Rs");
+  await chip.click();
+  await expect(page.locator("#view-rates")).toBeVisible();
+  await page.click('[data-tab="journal"]');
+  await page.click("#openStm2");
+  await page.click('#stmPeriod [data-p="this"]');
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.click("#stmGo")]);
+  const buf = require("fs").readFileSync(await dl.path());
+  expect(buf.slice(0, 5).toString()).toBe("%PDF-");
+});

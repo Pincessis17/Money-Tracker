@@ -23,7 +23,7 @@
   };
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
-  const st = { moves: [], debts: [], goals: [], lists: [], track: [], holds: [], fx: [], fxTried: false, user: null, txs: [], plans: [], showDone: false, settings: clone(DEFAULTS), hasSettingsRow: false, month: ym(new Date()), filter: "all", q: "" };
+  const st = { jOpen: new Set(), jOpenFor: null, moves: [], debts: [], goals: [], lists: [], track: [], holds: [], fx: [], fxTried: false, user: null, txs: [], plans: [], showDone: false, settings: clone(DEFAULTS), hasSettingsRow: false, month: ym(new Date()), filter: "all", q: "" };
 
   function ym(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
   function today() { const d = new Date(); return ym(d) + "-" + String(d.getDate()).padStart(2, "0"); }
@@ -1673,14 +1673,28 @@
     }
     const groups = new Map();
     for (const t of list) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }
+    // Each day folds up. The newest day starts open; a search opens every day it finds something in.
+    const first = groups.keys().next().value, searching = !!q;
+    if (st.jOpenFor !== st.month) { st.jOpenFor = st.month; st.jOpen = new Set(); st.jFirst = null; }
+    if (st.jFirst !== first) { st.jFirst = first; st.jOpen.add(first); }
+    const allOpen = [...groups.keys()].every(d => st.jOpen.has(d));
+    $("jAll").textContent = T(allOpen || searching ? "Close all" : "Open all");
+    $("jAll").classList.toggle("hidden", groups.size < 2 || searching);
+    const t0 = new Date(today() + "T12:00:00");
     let html = "";
     for (const [date, items] of groups) {
-      const d = new Date(date + "T12:00:00");
-      const label = date === today() ? "Today" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-      const dayNet = items.reduce((a, t) => a + (t.type === "income" ? t.amount : -t.amount), 0);
-      html += '<div class="daygroup"><div class="dayhead"><span style="text-transform:uppercase;letter-spacing:.06em">' + esc(label) + '</span><span class="num">' + (dayNet < 0 ? "−" : "+") + esc(money(Math.abs(dayNet))) + '</span></div>';
-      for (const t of items) html += txRow(t);
-      html += '</div>';
+      const d = new Date(date + "T12:00:00"), ago = Math.round((t0 - d) / 86400e3), open = searching || st.jOpen.has(date);
+      const wd = d.toLocaleDateString("en-GB", { weekday: "long" }), dm = d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      const label = ago === 0 ? T("Today") : ago === 1 ? T("Yesterday") : ago > 1 && ago < 7 ? wd : ago >= 7 && ago < 14 ? T("Last") + " " + wd : wd + " " + dm;
+      const cnt = items.length + " " + T(items.length === 1 ? "entry" : "entries");
+      const when = ago < 7 ? dm + " · " + cnt : ago < 14 ? dm + " · " + T("1 week ago") : Math.floor(ago / 7) + " " + T("weeks ago") + " · " + cnt;
+      const out = items.filter(t => t.type !== "income").reduce((a, t) => a + t.amount, 0), inn = items.filter(t => t.type === "income").reduce((a, t) => a + t.amount, 0);
+      html += '<section class="daycard' + (open ? " open" : "") + '"><button type="button" class="dayhead2" data-day="' + esc(date) + '" aria-expanded="' + open + '">' +
+        '<span class="dbadge' + (ago === 0 ? " now" : "") + '" aria-hidden="true"><b>' + d.getDate() + '</b><i>' + esc(d.toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase()) + '</i></span>' +
+        '<span class="dmid"><b>' + esc(label) + '</b><span>' + esc(when) + '</span></span>' +
+        '<span class="dsum">' + (out ? '<b class="num">−' + esc(money(out)) + '</b>' : "") + (inn ? '<i class="num">+' + esc(money(inn)) + '</i>' : "") + '</span>' +
+        '<svg class="dchev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+        (open ? '<div class="dayitems">' + items.map(txRow).join("") + '</div>' : "") + '</section>';
     }
     $("txList").innerHTML = html;
   }
@@ -3438,6 +3452,14 @@
   $("quick").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) $(b.dataset.q).click(); });
   $("ioEmpty").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) $(b.dataset.q).click(); });
   $("addOut").addEventListener("click", () => openEntry({ type: "expense" }));
+  $("txList").addEventListener("click", e => {
+    const h = e.target.closest("[data-day]");
+    if (h) { const d = h.dataset.day; if (st.jOpen.has(d)) st.jOpen.delete(d); else st.jOpen.add(d); render(); return; }
+  });
+  $("jAll").addEventListener("click", () => {
+    const days = [...new Set(monthTx(st.month).map(t => t.date))];
+    st.jOpen = days.every(d => st.jOpen.has(d)) ? new Set() : new Set(days); render();
+  });
   $("txList").addEventListener("click", e => { const b = e.target.closest(".tx"); if (!b) return; const t = st.txs.find(x => x.id === b.dataset.id); if (t) openEntry({ tx: t }); });
 
   /* ---------- receipts ---------- */

@@ -36,3 +36,26 @@ test("an amount is required", async ({ page }) => {
   await page.click("#saveBtn");
   await expect(page.locator("#fErr")).toHaveText("Enter an amount above zero.");
 });
+
+test("journal days fold up: the newest day is open, tap a day to open it", async ({ page }) => {
+  const { signedInFresh, addEntry } = require("./helpers");
+  await signedInFresh(page);
+  const d = new Date(); const t = d.toISOString().slice(0, 10);
+  const back = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10);
+  if (back.slice(0, 7) !== t.slice(0, 7)) test.skip(true, "needs two days in the same month");
+  await addEntry(page, { amount: 120, note: "Bus", date: back });
+  await addEntry(page, { amount: 80, note: "Bread" });
+  await page.click('[data-tab="journal"]');
+  await expect(page.locator("#txList .daycard")).toHaveCount(2);
+  await expect(page.locator("#txList .daycard").first()).toContainText("Today");
+  await expect(page.locator("#txList .tx", { hasText: "Bread" })).toBeVisible();
+  await expect(page.locator("#txList .daycard").nth(1)).toContainText(/1 entry/);
+  await page.locator(`#txList [data-day="${back}"]`).click();
+  await expect(page.locator("#txList .tx", { hasText: "Bus" })).toHaveCount(0);
+  await page.locator(`#txList [data-day="${back}"]`).click();
+  await expect(page.locator("#txList .tx", { hasText: "Bus" })).toBeVisible();
+  await page.click("#jAll");
+  await expect(page.locator("#txList .tx")).toHaveCount(0);
+  await page.fill("#search", "bus");
+  await expect(page.locator("#txList .tx", { hasText: "Bus" })).toBeVisible();
+});

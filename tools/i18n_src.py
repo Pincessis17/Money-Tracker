@@ -934,6 +934,12 @@ T = {
 'Period': ('Période', 'Peryod'),
 'Swipe the chart to see all': ('Faites glisser le graphique pour voir les', 'Glis graf-la pou trouv tou'),
 'Savings': ('Épargne', 'Lepargn'),
+'Last': ('Dernier', 'Dernie'),
+'days ago': ('jours', 'zour pase'),
+'1 week ago': ('il y a 1 semaine', 'enn semenn pase'),
+'weeks ago': ('semaines', 'semenn pase'),
+'Open all': ('Tout ouvrir', 'Ouver tou'),
+'Close all': ('Tout fermer', 'Ferm tou'),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

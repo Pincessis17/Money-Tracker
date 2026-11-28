@@ -9,11 +9,15 @@ const esc = (s: string) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp
 
 Deno.serve(async () => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const key = Deno.env.get("BREVO_API_KEY");
+  // Keys pasted from a web page can carry invisible spaces or line breaks: keep only plain printable characters.
+  const key = (Deno.env.get("BREVO_API_KEY") || "").replace(/[^\x21-\x7E]/g, "");
   const { data: rows, error } = await db.from("error_reports").select("*").eq("emailed", false).order("created_at", { ascending: true }).limit(2000);
   if (error) return json({ error: error.message }, 500);
   if (!rows || !rows.length) return json({ sent: false, reason: "no new errors" });
-  if (!key) return json({ sent: false, reason: "BREVO_API_KEY not set", waiting: rows.length });
+  const raw = Deno.env.get("BREVO_API_KEY") || "";
+  // Describe the key without revealing it, so a wrong paste can be spotted.
+  const shape = { length: raw.length, plain: key.length, looksLikeApiKey: key.startsWith("xkeysib-"), looksLikeSmtpKey: key.startsWith("xsmtpsib-") };
+  if (!key) return json({ sent: false, reason: "BREVO_API_KEY not set", waiting: rows.length, shape });
 
   const groups = new Map<string, { message: string; place: string; n: number; devices: Set<string>; versions: Set<string>; last: string }>();
   for (const r of rows) {
@@ -34,7 +38,7 @@ Deno.serve(async () => {
     method: "POST", headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
     body: JSON.stringify({ sender: { name: "My Money", email: TO }, to: [{ email: TO }], subject: `My Money: ${list.length} problem${list.length === 1 ? "" : "s"} reported`, htmlContent: html }),
   });
-  if (!r.ok) return json({ sent: false, reason: "brevo " + r.status, detail: (await r.text()).slice(0, 200) }, 502);
+  if (!r.ok) return json({ sent: false, reason: "brevo " + r.status, detail: (await r.text()).slice(0, 200), shape }, 502);
   await db.from("error_reports").update({ emailed: true }).in("id", rows.map(x => x.id));
   // Keep the table small: forget emailed reports after 30 days.
   await db.from("error_reports").delete().eq("emailed", true).lt("created_at", new Date(Date.now() - 30 * 86400e3).toISOString());

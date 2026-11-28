@@ -39,6 +39,27 @@
   }
   function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400); }
+  /* ---------- error reports (on unless switched off; no personal data) ---------- */
+  const APP_VER = ((document.querySelector('script[src*="app.js"]') || {}).src || "").replace(/.*[?&]v=(\d+).*/, "$1") || "?";
+  function deviceName() {
+    const u = navigator.userAgent, os = /iPhone|iPad/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Other";
+    const br = /EdgA?\//.test(u) ? "Edge" : /SamsungBrowser/.test(u) ? "Samsung" : /CriOS|Chrome\//.test(u) ? "Chrome" : /FxiOS|Firefox/.test(u) ? "Firefox" : /Safari/.test(u) ? "Safari" : "Browser";
+    return os + ", " + br + (matchMedia("(display-mode: standalone)").matches ? " (app)" : "");
+  }
+  // Strip anything that might be personal: emails, long numbers, quoted text.
+  const scrub = m => String(m || "").replace(/\S+@\S+/g, "[email]").replace(/\d[\d.,]{3,}/g, "[n]").replace(/"[^"]{0,80}"/g, '"…"').slice(0, 300);
+  const errSent = new Set();
+  function reportError(msg, place) {
+    try {
+      if (localStorage.getItem("mm-errs") === "0" || errSent.size >= 5) return;
+      const m = scrub(msg); if (!m || errSent.has(m) || /ResizeObserver|Script error\.?$|AbortError|NetworkError|Failed to fetch|Load failed/i.test(m)) return;
+      errSent.add(m);
+      sb.from("error_reports").insert({ message: m, place: String(place || "").replace(/^.*\//, "").slice(0, 200), version: APP_VER, device: deviceName() }).then(() => {}, () => {});
+    } catch (_) {}
+  }
+  window.addEventListener("error", e => reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")));
+  window.addEventListener("unhandledrejection", e => { const r = e.reason || {}; reportError(r.message || String(r), (String(r.stack || "").split("\n")[1] || "").trim()); });
+
   function banner(msg) { const b = $("banner"); b.textContent = msg || ""; b.classList.toggle("show", !!msg); }
 
   /* ---------- language ---------- */
@@ -886,7 +907,7 @@
 
   /* ---------- accounts: cash, bank card, mobile money ---------- */
   const DEF_ACCTS = [{ id: "cash", name: "Cash", icon: "💵", start: 0 }, { id: "bank", name: "Bank", icon: "💳", start: 0 }];
-  const accts = () => st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS;
+  const accts = () => (st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS).map(a => (a.id === "cash" && a.name === "Cash") || (a.id === "bank" && a.name === "Bank") ? { ...a, name: T(a.name) } : a);
   const acctOf = id => accts().find(a => a.id === id);
   const acctLabel = id => { const a = acctOf(id); return a ? a.icon + " " + a.name : ""; };
   const ACCT_ICONS = ["💵", "💳", "🏦", "📱", "👛", "🐷", "💼", "🌍"];
@@ -955,11 +976,12 @@
       '<div class="field"><label for="xStart">' + esc(T("How much was in it when you started")) + '</label><input id="xStart" inputmode="decimal" value="' + (Number(a.start) || "") + '" placeholder="0.00"></div><div class="err"></div>' +
       '<div class="actions">' + (id && accts().length > 1 ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="back">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Save")) + '</button></div></div>',
       { pick: pickHandler, back: openAcctList,
-        del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } st.settings.accounts = accts().filter(x => x.id !== id); await saveSettings().catch(() => {}); render(); openAcctList(); toast(T("Account removed. Its entries stay, unassigned.")); },
+        del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } st.settings.accounts = (st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS).filter(x => x.id !== id); await saveSettings().catch(() => {}); render(); openAcctList(); toast(T("Account removed. Its entries stay, unassigned.")); },
         submit: async () => {
           const name = $("xName").value.trim(); if (!name) return xErr(T("Give it a name."));
           const next = { id: id || uuid(), name, icon: picked("icon") || "💵", start: Math.round((num("xStart") || 0) * 100) / 100 };
-          st.settings.accounts = id ? accts().map(x => x.id === id ? next : x) : [...accts(), next];
+          const raw = st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS;
+          st.settings.accounts = id ? raw.map(x => x.id === id ? next : x) : [...raw, next];
           try { await saveSettings(); } catch (_) { return xErr(netMsg()); }
           render(); openAcctList();
         } });
@@ -1055,7 +1077,7 @@
     if (g.by && left > 0) {
       const start = new Date(g.created_at || Date.now()), [y, m] = g.by.split("-").map(Number), end = new Date(y, m, 0, 23), now = Date.now();
       const expected = g.target * Math.min(1, Math.max(0, (now - start) / ((end - start) || 1)));
-      status = saved >= expected * 0.9 ? "on" : "behind";
+      status = saved >= expected * 0.9 ? "on" : now - start < 21 * 86400e3 ? null : "behind";
     }
     return { saved, left, pct, months, perMonth: months && left > 0 ? left / months : null, status };
   }
@@ -1322,6 +1344,24 @@
   $("hideAmts").addEventListener("change", () => { try { localStorage.setItem("mm-hide", $("hideAmts").checked ? "1" : "0"); } catch (_) {} applyHide(); });
   document.addEventListener("click", e => { if (document.body.classList.contains("hideamts") && e.target.closest("#view-home .hero, #acctStrip, #view-home .io")) { document.body.classList.add("peek"); clearTimeout(applyHide._t); applyHide._t = setTimeout(() => document.body.classList.remove("peek"), 8000); } }, true);
   applyHide();
+
+  $("errOn").addEventListener("change", () => { try { localStorage.setItem("mm-errs", $("errOn").checked ? "1" : "0"); } catch (_) {} });
+  // Talk to the developer: opens the person's email app, addressed to Princess.
+  $("talkDev").addEventListener("click", () => {
+    $("setOv").classList.remove("open");
+    openX('<h2 id="xTitle">' + esc(T("Talk to the developer")) + '</h2><p class="sub">' + esc(T("Princess reads every message.")) + '</p>' +
+      '<div class="ask" style="margin:10px 0 8px">' + esc(T("It's about")) + '</div>' + chipsHtml("about", [["idea", "💡 " + T("An idea")], ["bug", "🐞 " + T("Something's broken")], ["other", "💬 " + T("Other")]], "idea") +
+      '<div class="field"><label for="xMsg">' + esc(T("Your message")) + '</label><textarea id="xMsg" rows="5" maxlength="1500" autofocus></textarea></div>' +
+      '<p class="sub">' + esc(T("We add the app version and phone type to help, nothing else.")) + '</p><div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Send")) + '</button></div></div>',
+      { pick: pickHandler, submit: () => {
+        const msg = $("xMsg").value.trim(); if (!msg) return xErr(T("Write a message first."));
+        const about = { idea: "Idea", bug: "Something's broken", other: "Feedback" }[picked("about") || "other"];
+        const body = msg + "\n\n—\nMy Money v" + APP_VER + " · " + deviceName() + " · " + ((window.I18N && I18N.lang) || "en");
+        location.href = "mailto:addaiprincessnhyira@gmail.com?subject=" + encodeURIComponent("My Money: " + about) + "&body=" + encodeURIComponent(body);
+        closeX(); toast(T("Opening your email app…"));
+      } });
+  });
 
   /* ---------- your data: download everything, delete the account ---------- */
   function csvCell(v) { const s2 = v == null ? "" : String(v); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }
@@ -3133,6 +3173,8 @@
   /* ---------- settings ---------- */
   function renderSettings() {
     renderReminder(); renderSecurity();
+    $("errOn").checked = localStorage.getItem("mm-errs") !== "0";
+    $("appVer").textContent = T("Version") + " " + APP_VER + " · " + deviceName();
     const pwAcct = !!(st.vault && st.vault.pass && st.vault.pass.src === "password");
     $("openCp").classList.toggle("hidden", pwAcct);
     $("openRc").classList.toggle("hidden", !st.settings.rcode);

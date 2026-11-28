@@ -2439,28 +2439,36 @@
     const rate = s.rate, dd = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     const adds = (cd.ins || []).filter(x => x.amount > 0).length;
     let overall = "";
+    const SV = d => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+    const IC = { bars: '<path d="M6 20v-6M12 20V8M18 20V4"/>', wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>', coins: '<ellipse cx="14" cy="6" rx="6" ry="2.5"/><path d="M8 6v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6M4 13c0-1.4 2.7-2.5 6-2.5M4 13v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5"/>',
+      down: '<path d="M12 5v14M6 13l6 6 6-6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+      minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>', chev: '<path d="M9 6l6 6-6 6"/>' };
     if (s.g) {
-      const g = s.g, pct = g.paid ? g.gain / g.paid * 100 : 0;
-      overall = '<div class="shlbl">' + esc(T("Overall")) + '</div><div class="cardsum"><span><i>' + esc(T("You paid in total")) + '</i><b class="num">' + esc(fmtHome0(g.paid)) + '</b></span><span><i>' + esc(T("Worth today")) + '</i><b class="num">' + esc(fmtHome0(g.worth)) + '</b></span></div>' +
-        '<div class="cardres ' + (g.gain >= 0 ? "up" : "down") + '"><b class="num">' + (Math.abs(g.gain) < 0.5 ? esc(T("No change")) : (g.gain > 0 ? "▲ +" : "▼ −") + esc(fmtHome0(Math.abs(g.gain))) + " (" + (g.gain > 0 ? "+" : "−") + Math.abs(pct).toFixed(1) + "%)") + '</b><span>' +
-        esc(Math.abs(g.gain) < 0.5 ? T("It's worth about what you paid.") : g.gain > 0 ? T("You've gained this much overall, because") + " " + m.name + " " + T("is worth more now than when you bought it.") : T("You've lost this much overall, because") + " " + m.name + " " + T("is cheaper now than when you bought it.")) +
-        (g.part ? " " + T("This counts only the money you entered a price for.") : "") + '</span></div>' +
-        (rate > 0 ? '<p class="sub">' + esc(T("“Worth today” is what you'd get if you changed it all now")) + " (" + esc(fmtHome(rate)) + " " + esc(T("per")) + " " + esc(cd.ccy) + (home() === "MUR" && isMcb(cd.ccy) ? ", MCB" : "") + ').</p>' : "");
+      const g = s.g, pct = g.paid ? g.gain / g.paid * 100 : 0, flat = Math.abs(g.gain) < 0.5, upish = g.gain >= 0;
+      overall = '<div class="cshead"><span class="csic">' + SV(IC.bars) + '</span><h3>' + esc(T("Overall")) + '</h3></div>' +
+        '<div class="cardsum2"><div><span class="csic">' + SV(IC.wallet) + '</span><span><i>' + esc(T("You paid in total")) + '</i><b class="num">' + esc(fmtHome0(g.paid)) + '</b></span></div>' +
+        '<div><span class="csic">' + SV(IC.coins) + '</span><span><i>' + esc(T("Worth today")) + '</i><b class="num">' + esc(fmtHome0(g.worth)) + '</b></span></div></div>' +
+        '<div class="cardres2 ' + (flat ? "flat" : upish ? "up" : "down") + '"><svg class="crwave" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 C20 40 30 50 45 30 C60 12 72 34 88 22 C100 12 110 18 120 4 L120 60Z"/></svg>' +
+        '<span class="csic">' + SV(upish ? IC.up : IC.down) + '</span><span class="crtxt"><b class="num">' + (flat ? esc(T("No change")) : (g.gain > 0 ? "+" : "−") + esc(fmtHome0(Math.abs(g.gain))) + " (" + (g.gain > 0 ? "+" : "−") + Math.abs(pct).toFixed(1) + "%)") + '</b><span>' +
+        esc(flat ? T("It's worth about what you paid.") : g.gain > 0 ? T("You've gained this much overall, because") + " " + m.name + " " + T("is worth more now than when you bought it.") : T("You've lost this much overall, because") + " " + m.name + " " + T("is cheaper now than when you bought it.")) +
+        (g.part ? " " + esc(T("This counts only the money you entered a price for.")) : "") + '</span></span></div>' +
+        (rate > 0 ? '<div class="crinfo">' + SV(IC.info) + '<span>' + esc(T("“Worth today” is what you'd get if you changed it all now")) + " (" + esc(fmtHome(rate)) + " " + esc(T("per")) + " " + esc(cd.ccy) + (home() === "MUR" && isMcb(cd.ccy) ? ", MCB" : "") + ').</span></div>' : "");
     } else if (adds) overall = '<p class="sub">' + esc(T("Add what you paid when you add money, and you'll see here if you gained or lost.")) + '</p>';
+    const symT = esc(m.sym.length <= 3 ? m.sym : cd.ccy.slice(0, 1));
     const rows = ins.map(x => {
       let right = "", line = dd(x.date);
-      if (x.amount > 0 && x.cost > 0 && rate > 0) { const paid = inHomeNow(x.cost, x.home), now = x.amount * rate; right = gainBadge(now - paid); line += " · " + T("paid") + " " + fmtHome0(paid) + " · " + T("now") + " " + fmtHome0(now); }
+      if (x.amount > 0 && x.cost > 0 && rate > 0) { const paid = inHomeNow(x.cost, x.home), now = x.amount * rate; right = gainBadge(now - paid); line += " · " + T("paid") + " " + fmtHome0(paid) + ", " + T("now") + " " + fmtHome0(now); }
       else if (x.amount < 0 && !x.move) line += " · " + T("taken out");
       if (x.move) { const o = cardOf(x.peer); line += " · " + (x.amount < 0 ? T("moved to") : T("moved from")) + " " + (o ? cardLabel(o) : T("a deleted card")); }
       if (x.note) line += " · " + x.note;
-      return '<button type="button" class="xrow cardin" data-x="entry" data-id="' + esc(x.id) + '"><span><span class="t1 num ' + (x.amount < 0 ? "out" : "") + '">' + (x.amount < 0 ? "−" : "+") + esc(fmtF(Math.abs(x.amount), cd.ccy)) + '</span><span class="sub">' + esc(line) + '</span></span>' + right + '</button>';
+      return '<button type="button" class="cerow" data-x="entry" data-id="' + esc(x.id) + '"><span class="cesym' + (x.amount < 0 ? " out" : "") + '" aria-hidden="true">' + symT + '</span><span class="cemid"><b class="num">' + (x.amount < 0 ? "−" : "+") + esc(fmtF(Math.abs(x.amount), cd.ccy)) + '</b><span>' + esc(line) + '</span></span>' + right + '<span class="cechev">' + SV(IC.chev) + '</span></button>';
     }).join("");
     openX('<h2 id="xTitle" class="vh">' + esc((cd.bank || "") + " " + (cd.name || "")) + '</h2><div class="cardwrap">' + cardHtml(cd) + '</div>' +
       '<div class="cardin1"><span class="sub">' + esc(T("In this card")) + '</span><b class="display num">' + esc(fmtF(s.bal, cd.ccy)) + '</b><span class="sub">' + (s.worth != null ? "≈ " + esc(fmtHome0(s.worth)) + " " + esc(T("today")) + " · " : "") + adds + " " + esc(T(adds === 1 ? "addition" : "additions")) + '</span></div>' +
       '<button type="button" class="btn primary wide" data-x="add">+ ' + esc(T("Add money to this card")) + '</button>' +
       overall +
-      (rows ? '<div class="shlbl">' + esc(T("Each time")) + '</div><div class="xlist cardlist">' + rows + '</div>' : "") +
-      '<div class="actions">' + (s.bal > 0 ? '<button type="button" class="btn" data-x="out">− ' + esc(T("Take out")) + '</button>' : "") + (s.bal > 0 && st.cards.length > 1 ? '<button type="button" class="btn" data-x="move">⇄ ' + esc(T("Move")) + '</button>' : "") + '<button type="button" class="btn" data-x="edit">' + esc(T("Edit card")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div></div>',
+      (rows ? '<div class="cshead"><span class="csic plain">' + SV(IC.layers) + '</span><h3>' + esc(T("Each time")) + '</h3></div><div class="celist">' + rows + '</div>' : "") +
+      '<div class="cardacts">' + (s.bal > 0 ? '<button type="button" class="btn" data-x="out">' + SV(IC.minus) + esc(T("Take out")) + '</button>' : "") + (s.bal > 0 && st.cards.length > 1 ? '<button type="button" class="btn" data-x="move">' + SV(IC.swap) + esc(T("Move")) + '</button>' : "") + '<button type="button" class="btn" data-x="edit">' + SV(IC.pen) + esc(T("Edit card")) + '</button><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div>',
       { add: () => openCardMoney(id, "in"), out: () => openCardMoney(id, "out"), move: () => openCardMove(id), edit: () => openCardEdit(id), entry: b => openCardMoney(id, null, b.dataset.id) });
   }
   // Add money to a card, take some out, or change an earlier entry.

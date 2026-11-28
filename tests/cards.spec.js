@@ -35,9 +35,9 @@ test("create a card, add money with its price, see the overall result, take some
   await expect(page.locator("#xHint")).toContainText("Rs 53.00 for each EUR");
   await page.click('#xSheet button[type="submit"]');
   await expect(page.locator("#xSheet .cardin1")).toContainText("€100.00");
-  await expect(page.locator("#xSheet .cardsum")).toContainText("Rs 5,300");
-  await expect(page.locator("#xSheet .cardres")).toHaveClass(/down/);
-  await expect(page.locator("#xSheet .cardres")).toContainText("lost");
+  await expect(page.locator("#xSheet .cardsum2")).toContainText("Rs 5,300");
+  await expect(page.locator("#xSheet .cardres2")).toHaveClass(/down/);
+  await expect(page.locator("#xSheet .cardres2")).toContainText("lost");
   await page.click('#xSheet [data-x="out"]');
   await page.fill("#xAmt", "500");
   await page.click('#xSheet button[type="submit"]');
@@ -64,7 +64,7 @@ test("older tracker and exchange entries become one card per currency, once", as
   // The dollars from the tracker and the recorded exchange share one card.
   await expect(page.locator("#xSheet .cardin1")).toContainText("$150.00");
   await expect(page.locator("#xSheet .bcard")).toContainText("US dollar money");
-  await expect(page.locator("#xSheet .cardsum")).toContainText("Rs 4,800");
+  await expect(page.locator("#xSheet .cardsum2")).toContainText("Rs 4,800");
   await page.click('#xSheet [data-x="close"]');
   await page.reload();
   await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
@@ -116,8 +116,8 @@ test("move money between cards: the price paid moves with it; deleting one side 
   await page.click('#xSheet button[type="submit"]');
   await expect(page.locator("#xSheet .bcard")).toContainText("Travel");
   await expect(page.locator("#xSheet .cardin1")).toContainText("€40.00");
-  await expect(page.locator("#xSheet .cardsum")).toContainText("Rs 2,120");
-  await expect(page.locator("#xSheet .xlist")).toContainText("moved from MCB · Euro savings");
+  await expect(page.locator("#xSheet .cardsum2")).toContainText("Rs 2,120");
+  await expect(page.locator("#xSheet .celist")).toContainText("moved from MCB · Euro savings");
   // Another currency: the amount that arrives is filled in, and can be changed
   await page.click('#xSheet [data-x="move"]');
   await page.locator('#xSheet [data-g="to"]', { hasText: "Dollars" }).click();

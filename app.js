@@ -2482,21 +2482,43 @@
   // Once: the old "Currency tracker" and "My foreign money" entries become cards. The old rows are left as they were.
   let cardsMoving = false;
   async function migrateCards() {
-    if (st.settings.cardsV || cardsMoving || !st.key) return;
+    if ((st.settings.cardsV || 0) >= 2 || cardsMoving || !st.key) return;
     cardsMoving = true;
     try {
-      const made = [], cols = ["green", "wine", "navy", "purple", "gold", "black"];
-      const group = (list, f) => { const by = {}; for (const x of list) (by[x.ccy] = by[x.ccy] || []).push(f(x)); return by; };
-      const first = l => l.map(x => x.date).sort()[0];
-      const mk = (c, name, ins) => ({ id: uuid(), kind: "fxcard", bank: "", name, ccy: c, color: cols[made.length % cols.length], last4: "", ins, created_at: new Date((first(ins) || today()) + "T12:00:00").toISOString() });
-      const tr = group(st.track || [], e => ({ id: e.id, amount: r2(e.amount), date: e.date, note: e.note || "" }));
-      for (const c in tr) made.push(mk(c, (ccyMeta(c).name + " " + T("money")).slice(0, 22), tr[c]));
-      const hd = group(st.holds || [], h => ({ id: h.id, amount: r2(h.amount), cost: r2(h.cost_mur), home: h.home || "MUR", date: h.date, note: h.note || "" }));
-      for (const c in hd) made.push(mk(c, (ccyMeta(c).name + " " + T("exchanges")).slice(0, 22), hd[c]));
-      for (const cd of made) await putEnc("lists", cd);
-      st.cards = [...(st.cards || []), ...made];
-      st.settings.cardsV = 1; await saveSettings();
-      if (made.length) render();
+      let changed = false;
+      const moneyName = c => (ccyMeta(c).name + " " + T("money")).slice(0, 22), exName = c => (ccyMeta(c).name + " " + T("exchanges")).slice(0, 22);
+      if (!st.settings.cardsV) {
+        // One card per currency, holding both the tracker amounts and the recorded exchanges (with what was paid).
+        const made = [], cols = ["green", "wine", "navy", "purple", "gold", "black"], by = {};
+        for (const e of st.track || []) (by[e.ccy] = by[e.ccy] || []).push({ id: e.id, amount: r2(e.amount), date: e.date, note: e.note || "" });
+        for (const h of st.holds || []) (by[h.ccy] = by[h.ccy] || []).push({ id: h.id, amount: r2(h.amount), cost: r2(h.cost_mur), home: h.home || "MUR", date: h.date, note: h.note || "" });
+        for (const c in by) {
+          const first = by[c].map(x => x.date).sort()[0] || today();
+          made.push({ id: uuid(), kind: "fxcard", bank: "", name: moneyName(c), ccy: c, color: cols[made.length % cols.length], last4: "", ins: by[c], created_at: new Date(first + "T12:00:00").toISOString() });
+        }
+        for (const cd of made) await putEnc("lists", cd);
+        st.cards = [...(st.cards || []), ...made]; changed = made.length > 0;
+      } else {
+        // Accounts moved by the first version got a separate "… exchanges" card: fold it into that currency's other card.
+        for (const ex of (st.cards || []).filter(x => !x.bank && x.name === exName(x.ccy))) {
+          const target = st.cards.find(x => x.id !== ex.id && x.ccy === ex.ccy && x.name === moneyName(x.ccy)) || st.cards.find(x => x.id !== ex.id && x.ccy === ex.ccy && x.name !== exName(x.ccy));
+          if (target) {
+            const ids = new Set((target.ins || []).map(e => e.id));
+            const next = { ...target, ins: [...(target.ins || []), ...(ex.ins || []).filter(e => !ids.has(e.id))] };
+            if (new Date(ex.created_at) < new Date(next.created_at)) next.created_at = ex.created_at;
+            await putEnc("lists", next);
+            const { error } = await delRow("lists", ex.id); if (error) throw error;
+            st.cards = st.cards.filter(x => x.id !== ex.id).map(x => x.id === next.id ? next : x);
+          } else {
+            const next = { ...ex, name: moneyName(ex.ccy) };
+            await putEnc("lists", next);
+            st.cards = st.cards.map(x => x.id === ex.id ? next : x);
+          }
+          changed = true;
+        }
+      }
+      st.settings.cardsV = 2; await saveSettings();
+      if (changed) render();
     } catch (_) {} finally { cardsMoving = false; }
   }
 

@@ -54,14 +54,16 @@ test("create a card, add money with its price, see the overall result, take some
   expect(d.lists.length).toBe(1);
 });
 
-test("older tracker and exchange entries become cards, once", async ({ page }) => {
+test("older tracker and exchange entries become one card per currency, once", async ({ page }) => {
   await openRates(page, { seed: "fxold" });
   await expect(page.locator("#cardsList .bcard")).toHaveCount(2);
   await page.locator("#cardsList .bcard").first().click();
   await expect(page.locator("#xSheet .cardin1")).toContainText("€200.00");
   await page.click('#xSheet [data-x="close"]');
   await page.locator("#cardsList .bcard").nth(1).click();
-  await expect(page.locator("#xSheet .cardin1")).toContainText("$100.00");
+  // The dollars from the tracker and the recorded exchange share one card.
+  await expect(page.locator("#xSheet .cardin1")).toContainText("$150.00");
+  await expect(page.locator("#xSheet .bcard")).toContainText("US dollar money");
   await expect(page.locator("#xSheet .cardsum")).toContainText("Rs 4,800");
   await page.click('#xSheet [data-x="close"]');
   await page.reload();

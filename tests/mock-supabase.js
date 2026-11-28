@@ -13,7 +13,8 @@
   } : localStorage.getItem("mock-seed") === "fxold" ? {
     // An account from before cards: one tracker entry and one recorded exchange, unencrypted.
     transactions: [], settings: [], plans: [], vault: [], lists: [], push_subs: [], fx_rates: RATES,
-    fx_tracker: [{ id: "22222222-2222-4222-8222-222222222222", ccy: "EUR", amount: 200, date: "2026-11-02", note: "", created_at: "2026-11-02T10:00:00Z", enc: null }],
+    fx_tracker: [{ id: "22222222-2222-4222-8222-222222222222", ccy: "EUR", amount: 200, date: "2026-11-02", note: "", created_at: "2026-11-02T10:00:00Z", enc: null },
+      { id: "44444444-4444-4444-8444-444444444444", ccy: "USD", amount: 50, date: "2026-11-03", note: "", created_at: "2026-11-03T10:00:00Z", enc: null }],
     fx_holdings: [{ id: "33333333-3333-4333-8333-333333333333", ccy: "USD", amount: 100, cost_mur: 4800, date: "2026-11-05", note: "", created_at: "2026-11-05T10:00:00Z", enc: null }]
   } : { transactions: [], settings: [], plans: [], fx_holdings: [], fx_tracker: [], vault: [], lists: [], push_subs: [], fx_rates: RATES };
   const load = () => { try { return JSON.parse(localStorage.getItem("mockdb")) || seed(); } catch (e) { return seed(); } };

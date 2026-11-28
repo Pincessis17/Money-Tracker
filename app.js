@@ -1534,8 +1534,19 @@
       '</svg><div class="ringtxt"><b class="num' + (short ? " bad" : "") + '">' + (s.i > 0 ? pct + "%" : "—") + '</b><span>' + (short ? "Over" : "Kept") + '</span></div>';
   }
   // Bars for this month's spending, biggest categories first, with each category's icon underneath.
-  function renderCatChart(cur) {
-    const by = {};
+  // Which period the chart shows (kept on this phone).
+  let catP = (() => { try { return localStorage.getItem("mm-catp") || "this"; } catch (_) { return "this"; } })();
+  function catTxs(cur) {
+    const nowM = ym(new Date());
+    if (catP === "last") return monthTx(shiftMonth(nowM, -1));
+    if (catP === "3m") { const from = shiftMonth(nowM, -2); return st.txs.filter(t => (t.date || "").slice(0, 7) >= from && (t.date || "").slice(0, 7) <= nowM); }
+    if (catP === "year") return st.txs.filter(t => (t.date || "").startsWith(nowM.slice(0, 4)));
+    return cur;
+  }
+  $("catPeriod").addEventListener("change", () => { catP = $("catPeriod").value; try { localStorage.setItem("mm-catp", catP); } catch (_) {} render(); });
+  function renderCatChart(cur0) {
+    const by = {}, cur = catTxs(cur0);
+    if ($("catPeriod").value !== catP) $("catPeriod").value = catP;
     for (const t of cur) if (t.type !== "income") by[t.category || "Other"] = (by[t.category || "Other"] || 0) + t.amount;
     let rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
     if (rows.length > 6) {
@@ -1543,15 +1554,15 @@
       if (oi >= 0) head[oi] = ["Other", head[oi][1] + rest]; else head.push(["Other", rest]);
       rows = head.sort((a, b) => b[1] - a[1]);
     }
-    if (!rows.length) { $("catChart").innerHTML = '<div class="empty">No spending yet this month.</div>'; return; }
+    if (!rows.length) { $("catChart").innerHTML = '<div class="empty">' + esc(T(catP === "this" ? "No spending yet this month." : "No spending in this period.")) + '</div>'; return; }
     const rawMax = rows[0][1], mag = Math.pow(10, Math.floor(Math.log10(rawMax || 1)));
     const max = [1, 2, 2.5, 4, 5, 10].map(x => x * mag).find(x => x >= rawMax) || rawMax;
     const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0];
     $("catChart").innerHTML = '<div class="cchart" role="img" aria-label="' + esc(rows.map(r => r[0] + " " + money(r[1])).join(", ")) + '">' +
       '<div class="cax">' + ticks.map(v => '<span>' + esc(shortMoney(v)) + '</span>').join("") + '</div>' +
       '<div class="cplot">' + ticks.map(() => '<i class="cgrid"></i>').join("") +
-      '<div class="ccols">' + rows.map(([c, v]) => '<div class="ccol"><span class="cbar" style="height:' + Math.max(2, v / max * 100).toFixed(1) + '%"><span class="ctip num">' + esc(shortMoney(v)) + '</span></span></div>').join("") + '</div></div>' +
-      '<div></div><div class="clabels">' + rows.map(([c]) => '<div><span class="cic" style="color:' + catColor(c, "expense") + '">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c).split(/ [&/] | \/ |\s/)[0]) + '</span></div>').join("") + '</div></div>';
+      '<div class="ccols">' + rows.map(([c, v], i) => '<div class="ccol" style="--cc:' + (i ? catColor(c, "expense") : "var(--accent)") + '"><span class="cbar' + (i ? "" : " top") + '" style="height:' + Math.max(3, v / max * 100).toFixed(1) + '%"><span class="ctip num">' + esc(shortMoney(v)) + '</span></span></div>').join("") + '</div></div>' +
+      '<div></div><div class="clabels">' + rows.map(([c], i) => '<div style="--cc:' + (i ? catColor(c, "expense") : "var(--accent)") + '"><span class="cic">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c)) + '</span></div>').join("") + '</div></div>';
   }
   function renderWeek() {
     const t = today(), days = [];

@@ -927,6 +927,11 @@ T = {
 'Pick the card to move it to.': ('Choisissez la carte où le déplacer.', 'Swazir kart kot pou deplas li.'),
 'Enter how much arrived.': ('Indiquez combien est arrivé.', 'Met komie finn ariv.'),
 'in it': ('dessus', 'ladan'),
+'Spending by Category': ('Dépenses par catégorie', 'Depans par kategori'),
+'No spending in this period.': ('Aucune dépense sur cette période.', 'Okenn depans dan sa peryod-la.'),
+'Last 3 months': ('3 derniers mois', '3 dernie mwa'),
+'This year': ('Cette année', 'Sa lane-la'),
+'Period': ('Période', 'Peryod'),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

@@ -22,7 +22,7 @@
   };
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
-  const st = { lists: [], track: [], holds: [], fx: [], fxTried: false, user: null, txs: [], plans: [], showDone: false, settings: clone(DEFAULTS), hasSettingsRow: false, month: ym(new Date()), filter: "all", q: "" };
+  const st = { moves: [], debts: [], goals: [], lists: [], track: [], holds: [], fx: [], fxTried: false, user: null, txs: [], plans: [], showDone: false, settings: clone(DEFAULTS), hasSettingsRow: false, month: ym(new Date()), filter: "all", q: "" };
 
   function ym(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
   function today() { const d = new Date(); return ym(d) + "-" + String(d.getDate()).padStart(2, "0"); }
@@ -298,7 +298,7 @@
     st.user = u;
     document.body.classList.toggle("signedout", !u);
     if (u) { $("aPass").value = ""; hideCode(); showWelcome(false); $("resetForm").classList.add("hidden"); $("authForm").classList.remove("hidden"); try { localStorage.setItem("mm-has-account", "1"); } catch (_) {} startVault(); }
-    else { if ($("welcome").classList.contains("hidden") && (!signUpMode || _evt === "SIGNED_OUT")) { setAuthMode(false); hideCode(); } st.key = null; st.vault = null; st.lists = []; loginPass = null; syncPw = null; localFor = null; outbox = []; cache = null; document.body.classList.remove("locked"); st.track = []; st.holds = []; st.txs = []; st.plans = []; st.settings = clone(DEFAULTS); }
+    else { if ($("welcome").classList.contains("hidden") && (!signUpMode || _evt === "SIGNED_OUT")) { setAuthMode(false); hideCode(); } st.key = null; st.vault = null; st.lists = []; loginPass = null; syncPw = null; localFor = null; outbox = []; cache = null; document.body.classList.remove("locked"); st.track = []; st.holds = []; st.txs = []; st.plans = []; st.moves = []; st.debts = []; st.goals = []; st.settings = clone(DEFAULTS); }
   });
 
   function storedUser() {
@@ -602,7 +602,12 @@
     st.txs = T.out;
     st.plans = P.out.sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
     st.holds = H.out.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    st.lists = (await decRows(ls.data, r => r)).out.filter(x => x.items).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+    const LS = (await decRows(ls.data, r => r)).out;
+    st.lists = LS.filter(x => x.items).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+    // Accounts' money moves, lent & borrowed, and savings goals live in the same encrypted table, marked by "kind".
+    st.moves = LS.filter(x => x.kind === "move").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    st.debts = LS.filter(x => x.kind === "debt").sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+    st.goals = LS.filter(x => x.kind === "goal").sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
     st.track = K.out.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created_at || "").localeCompare(b.created_at || ""));
     let legacySettings = false;
     if (set.data) {
@@ -613,7 +618,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [] };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "" };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -641,7 +646,7 @@
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [] });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "" });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());
@@ -875,6 +880,234 @@
   let wantAdd = /[?&]add=expense/.test(location.search), wantRates = /[?&]tab=rates/.test(location.search);
   if (wantAdd || wantRates) history.replaceState(null, "", location.pathname);
 
+  /* ---------- accounts: cash, bank card, mobile money ---------- */
+  const DEF_ACCTS = [{ id: "cash", name: "Cash", icon: "💵", start: 0 }, { id: "bank", name: "Bank", icon: "💳", start: 0 }];
+  const accts = () => st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS;
+  const acctOf = id => accts().find(a => a.id === id);
+  const acctLabel = id => { const a = acctOf(id); return a ? a.icon + " " + a.name : ""; };
+  const ACCT_ICONS = ["💵", "💳", "🏦", "📱", "👛", "🐷", "💼", "🌍"];
+  function acctBalance(id) {
+    const a = acctOf(id); let b = a ? Number(a.start) || 0 : 0;
+    for (const t of st.txs) if (t.acct === id) b += t.type === "income" ? t.amount : -t.amount;
+    for (const m of st.moves) { if (m.from === id) b -= m.amount; if (m.to === id) b += m.amount; }
+    for (const d of st.debts) {
+      if (d.acct === id) b += d.dir === "lent" ? -d.amount : d.amount;
+      for (const x of d.back || []) if (x.acct === id) b += d.dir === "lent" ? x.amount : -x.amount;
+    }
+    for (const g of st.goals) for (const x of g.ins || []) if (x.acct === id) b -= x.amount;
+    return b;
+  }
+  const acctsUsed = () => st.txs.some(t => t.acct) || st.moves.length || accts().some(a => Number(a.start)) || st.debts.some(d => d.acct) || st.goals.some(g => (g.ins || []).some(x => x.acct));
+  function renderAccts() {
+    if (!acctsUsed()) { $("acctStrip").innerHTML = ""; return; }
+    $("acctStrip").innerHTML = accts().map(a => { const b = acctBalance(a.id); return '<button type="button" class="acct" data-acct="' + esc(a.id) + '"><span class="aic">' + esc(a.icon) + '</span><span class="an">' + esc(a.name) + '</span><b class="num' + (b < 0 ? " neg" : "") + '">' + esc(money(b)) + '</b></button>'; }).join("") +
+      '<button type="button" class="acct move" data-move="1"><span class="aic">⇄</span><span class="an">' + esc(T("Move money")) + '</span></button>';
+  }
+  function renderAcctChips() {
+    $("acctChips").innerHTML = accts().map(a => '<button type="button" class="chip" data-a="' + esc(a.id) + '" aria-pressed="' + (ed.acct === a.id) + '">' + esc(a.icon + " " + a.name) + '</button>').join("");
+  }
+  $("acctChips").addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; ed.acct = ed.acct === b.dataset.a ? "" : b.dataset.a; renderAcctChips(); });
+  $("acctStrip").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.move) openMove(); else openAcct(b.dataset.acct); });
+  $("openAccts").addEventListener("click", () => { $("setOv").classList.remove("open"); openAcctList(); });
+
+  // A general sheet: html in, handlers out.
+  let xh = {};
+  function openX(html, handlers) { $("xSheet").innerHTML = html; xh = handlers || {}; $("xOv").classList.add("open"); const f = $("xSheet").querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 60); }
+  function closeX() { $("xOv").classList.remove("open"); xh = {}; }
+  $("xOv").addEventListener("click", e => { if (e.target === $("xOv")) return closeX(); const b = e.target.closest("[data-x]"); if (!b) return; e.preventDefault(); if (b.dataset.x === "close") return closeX(); if (xh[b.dataset.x]) xh[b.dataset.x](b); });
+  $("xSheet").addEventListener("submit", e => { e.preventDefault(); if (xh.submit) xh.submit(); });
+  const xErr = m => { const el = $("xSheet").querySelector(".err"); if (el) el.textContent = m || ""; };
+  const num = id => parseFloat(String(($(id) || {}).value || "").replace(/[^0-9.]/g, ""));
+  const chipsHtml = (name, list, sel) => '<div class="chips" data-group="' + name + '">' + list.map(([v, l]) => '<button type="button" class="chip" data-x="pick" data-g="' + name + '" data-v="' + esc(v) + '" aria-pressed="' + (v === sel) + '">' + esc(l) + '</button>').join("") + '</div>';
+  const picked = name => { const b = $("xSheet").querySelector('[data-g="' + name + '"][aria-pressed="true"]'); return b ? b.dataset.v : ""; };
+  const pickHandler = b => { $("xSheet").querySelectorAll('[data-g="' + b.dataset.g + '"]').forEach(c => c.setAttribute("aria-pressed", String(c === b))); if (xh.picked) xh.picked(b.dataset.g, b.dataset.v); };
+  const acctChoices = () => accts().map(a => [a.id, a.icon + " " + a.name]);
+  async function saveKind(obj) { await putEnc("lists", obj); }
+
+  function openAcct(id) {
+    const a = acctOf(id); if (!a) return;
+    const rows = [
+      ...st.txs.filter(t => t.acct === id).map(t => ({ date: t.date, label: t.note || t.category, amt: t.type === "income" ? t.amount : -t.amount })),
+      ...st.moves.filter(m => m.from === id || m.to === id).map(m => ({ date: m.date, label: (m.from === id ? "→ " + acctLabel(m.to) : "← " + acctLabel(m.from)) + (m.note ? " · " + m.note : ""), amt: m.from === id ? -m.amount : m.amount })),
+      ...st.debts.filter(d => d.acct === id).map(d => ({ date: d.date, label: (d.dir === "lent" ? T("Lent to") + " " : T("Borrowed from") + " ") + d.who, amt: d.dir === "lent" ? -d.amount : d.amount })),
+      ...st.goals.flatMap(g => (g.ins || []).filter(x => x.acct === id).map(x => ({ date: x.date, label: (g.emoji || "🎯") + " " + g.name, amt: -x.amount })))
+    ].sort((p, q) => (q.date || "").localeCompare(p.date || "")).slice(0, 25);
+    openX('<h2 id="xTitle">' + esc(a.icon + " " + a.name) + '</h2><div class="bigbal num">' + esc(money(acctBalance(id))) + '</div>' +
+      '<div class="xlist">' + (rows.length ? rows.map(r => '<div class="xrow"><span><span class="t1">' + esc(r.label) + '</span><span class="sub">' + esc(new Date(r.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })) + '</span></span><b class="num ' + (r.amt < 0 ? "out" : "in") + '">' + (r.amt < 0 ? "−" : "+") + esc(money(Math.abs(r.amt))) + '</b></div>').join("") : '<div class="empty">' + esc(T("Nothing in this account yet. Choose it under “Paid with” when you add an expense.")) + '</div>') + '</div>' +
+      '<div class="actions"><button type="button" class="btn" data-x="edit">' + esc(T("Edit")) + '</button><button type="button" class="btn" data-x="move">⇄ ' + esc(T("Move money")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div></div>',
+      { edit: () => openAcctEdit(id), move: () => openMove(id) });
+  }
+  function openAcctList() {
+    openX('<h2 id="xTitle">' + esc(T("Your accounts")) + '</h2><div class="xlist">' + accts().map(a => '<button type="button" class="xrow" data-x="one" data-id="' + esc(a.id) + '"><span><span class="t1">' + esc(a.icon + " " + a.name) + '</span><span class="sub">' + esc(T("Started at")) + ' ' + esc(money(Number(a.start) || 0)) + '</span></span><b class="num">' + esc(money(acctBalance(a.id))) + '</b></button>').join("") + '</div>' +
+      '<p class="sub" style="margin-top:8px">' + esc(T("Entries from before accounts existed stay unassigned and still count in your totals.")) + '</p>' +
+      '<div class="actions"><button type="button" class="btn" data-x="add">+ ' + esc(T("Add account")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Done")) + '</button></div></div>',
+      { one: b => openAcctEdit(b.dataset.id), add: () => openAcctEdit(null) });
+  }
+  function openAcctEdit(id) {
+    const a = id ? acctOf(id) : { id: null, name: "", icon: "📱", start: 0 };
+    openX('<h2 id="xTitle">' + esc(id ? T("Edit account") : T("New account")) + '</h2>' +
+      '<div class="field"><label for="xName">' + esc(T("Name")) + '</label><input id="xName" maxlength="24" value="' + esc(a.name) + '" placeholder="' + esc(T("e.g. Juice, MCB card")) + '" autofocus></div>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("Icon")) + '</div>' + chipsHtml("icon", ACCT_ICONS.map(i => [i, i]), a.icon) +
+      '<div class="field"><label for="xStart">' + esc(T("How much was in it when you started")) + '</label><input id="xStart" inputmode="decimal" value="' + (Number(a.start) || "") + '" placeholder="0.00"></div><div class="err"></div>' +
+      '<div class="actions">' + (id && accts().length > 1 ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="back">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Save")) + '</button></div></div>',
+      { pick: pickHandler, back: openAcctList,
+        del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } st.settings.accounts = accts().filter(x => x.id !== id); await saveSettings().catch(() => {}); render(); openAcctList(); toast(T("Account removed. Its entries stay, unassigned.")); },
+        submit: async () => {
+          const name = $("xName").value.trim(); if (!name) return xErr(T("Give it a name."));
+          const next = { id: id || uuid(), name, icon: picked("icon") || "💵", start: Math.round((num("xStart") || 0) * 100) / 100 };
+          st.settings.accounts = id ? accts().map(x => x.id === id ? next : x) : [...accts(), next];
+          try { await saveSettings(); } catch (_) { return xErr(netMsg()); }
+          render(); openAcctList();
+        } });
+  }
+  function openMove(fromId) {
+    const list = accts(), from = fromId || list[1 % list.length].id, to = (list.find(a => a.id !== from) || list[0]).id;
+    openX('<h2 id="xTitle">' + esc(T("Move money")) + '</h2><p class="sub">' + esc(T("Like taking cash out at an ATM. It doesn't count as spending.")) + '</p>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("From")) + '</div>' + chipsHtml("from", acctChoices(), from) +
+      '<div class="ask" style="margin:8px 0">' + esc(T("To")) + '</div>' + chipsHtml("to", acctChoices(), to) +
+      '<div class="field"><label for="xAmt">' + esc(T("How much")) + '</label><input id="xAmt" class="big" inputmode="decimal" placeholder="0.00" autofocus></div>' +
+      '<div class="field"><label for="xNote">' + esc(T("Note (optional)")) + '</label><input id="xNote" maxlength="60"></div><div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Move")) + '</button></div></div>',
+      { pick: pickHandler, submit: async () => {
+        const f = picked("from"), t = picked("to"), amt = num("xAmt");
+        if (!(amt > 0)) return xErr(T("Enter an amount above zero.")); if (f === t) return xErr(T("Pick two different accounts."));
+        const m = { id: uuid(), kind: "move", from: f, to: t, amount: Math.round(amt * 100) / 100, note: $("xNote").value.trim().slice(0, 60), date: today(), created_at: new Date().toISOString() };
+        try { await saveKind(m); } catch (_) { return xErr(netMsg()); }
+        st.moves = [m, ...st.moves]; closeX(); render(); toast(T("Moved") + " " + money(m.amount) + " · " + acctLabel(f) + " → " + acctLabel(t));
+      } });
+  }
+
+  /* ---------- lent & borrowed ---------- */
+  const debtLeft = d => d.amount - (d.back || []).reduce((a, x) => a + x.amount, 0);
+  function renderDebts() {
+    const open = st.debts.filter(d => !d.done_at), done = st.debts.filter(d => d.done_at);
+    const owed = open.filter(d => d.dir === "lent").reduce((a, d) => a + debtLeft(d), 0), owe = open.filter(d => d.dir === "borrowed").reduce((a, d) => a + debtLeft(d), 0);
+    if (!st.debts.length) { $("debtList").innerHTML = '<div class="empty">' + esc(T("Lent a friend money, or borrowed some? Add it here and tick it off when it's paid back.")) + '</div>'; return; }
+    const t = today();
+    const row = d => { const left = debtLeft(d), lent = d.dir === "lent";
+      return '<div class="debt' + (d.done_at ? " done" : "") + '"><span class="who" style="background:hsl(' + hueOf(d.who || "?") + ' 45% 42%)">' + esc((d.who || "?").charAt(0).toUpperCase()) + '</span>' +
+        '<button type="button" class="body" data-debt="' + esc(d.id) + '"><div class="t1">' + esc(lent ? d.who + " " + T("owes you") : T("You owe") + " " + d.who) + '</div><div class="t2">' + esc([d.note, new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · ")) +
+        (d.remind && !d.done_at ? ' <span class="pill ' + (d.remind <= t ? "bad" : "accent") + '">' + esc(d.remind <= t ? T("due") : T("remind") + " " + new Date(d.remind + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })) + '</span>' : "") + (left < d.amount && !d.done_at ? ' <span class="pill">' + esc(money(d.amount - left)) + ' ' + esc(T("back")) + '</span>' : "") + '</div></button>' +
+        '<b class="num ' + (lent ? "in" : "out") + '">' + esc(money(d.done_at ? d.amount : left)) + '</b>' +
+        (d.done_at ? '<span class="tick on" aria-hidden="true">✓</span>' : '<button type="button" class="tick" data-dback="' + esc(d.id) + '" aria-label="' + esc(T("Paid back")) + '">✓</button>') + '</div>'; };
+    $("debtList").innerHTML = '<div class="owed"><div class="in"><span>' + esc(T("Owed to you")) + '</span><b class="num">' + esc(money(owed)) + '</b></div><div class="out"><span>' + esc(T("You owe")) + '</span><b class="num">' + esc(money(owe)) + '</b></div></div>' +
+      open.map(row).join("") + (done.length ? '<button type="button" class="donetoggle" id="debtDoneT">' + esc(st.showDebtDone ? T("Hide paid back") : T("Paid back") + " (" + done.length + ")") + '</button>' + (st.showDebtDone ? done.map(row).join("") : "") : "");
+  }
+  $("debtList").addEventListener("click", e => {
+    if (e.target.closest("#debtDoneT")) { st.showDebtDone = !st.showDebtDone; return renderDebts(); }
+    const b = e.target.closest("[data-dback]"); if (b) return openDebtBack(b.dataset.dback);
+    const d = e.target.closest("[data-debt]"); if (d) openDebt(d.dataset.debt);
+  });
+  $("addDebt").addEventListener("click", () => openDebt(null));
+  function openDebt(id) {
+    const d = id ? st.debts.find(x => x.id === id) : { dir: "lent", who: "", amount: "", note: "", date: today(), remind: "", acct: st.settings.lastAcct || "" };
+    openX('<h2 id="xTitle">' + esc(T("Lent or borrowed")) + '</h2>' + chipsHtml("dir", [["lent", T("I lent money")], ["borrowed", T("I borrowed")]], d.dir) +
+      '<div class="field"><label for="xWho" id="xWhoL">' + esc(d.dir === "lent" ? T("To who") : T("From who")) + '</label><input id="xWho" maxlength="30" value="' + esc(d.who) + '" autofocus></div>' +
+      '<div class="row2"><div class="field"><label for="xAmt">' + esc(T("How much")) + '</label><input id="xAmt" class="big" inputmode="decimal" value="' + (d.amount || "") + '" placeholder="0.00"></div><div class="field"><label for="xDate">' + esc(T("Date")) + '</label><input id="xDate" type="date" value="' + esc(d.date) + '"></div></div>' +
+      '<div class="field"><label for="xNote">' + esc(T("What for (optional)")) + '</label><input id="xNote" maxlength="60" value="' + esc(d.note || "") + '"></div>' +
+      '<div class="field"><label for="xRem">' + esc(T("Remind me on (optional)")) + '</label><input id="xRem" type="date" value="' + esc(d.remind || "") + '"></div>' +
+      '<div class="ask" style="margin:8px 0" id="xAcL">' + esc(d.dir === "lent" ? T("Paid with") : T("Received in")) + '</div>' + chipsHtml("acct", acctChoices(), d.acct) + '<div class="err"></div>' +
+      '<div class="actions">' + (id ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Save")) + '</button></div></div>',
+      { pick: b => { if (b.dataset.g === "acct" && b.getAttribute("aria-pressed") === "true") { b.setAttribute("aria-pressed", "false"); return; } pickHandler(b); },
+        picked: (g, v) => { if (g === "dir") { $("xWhoL").textContent = v === "lent" ? T("To who") : T("From who"); $("xAcL").textContent = v === "lent" ? T("Paid with") : T("Received in"); } },
+        del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } const { error } = await delRow("lists", id); if (error) return xErr(netMsg()); st.debts = st.debts.filter(x => x.id !== id); closeX(); render(); updatePushJobs(); },
+        submit: async () => {
+          const who = $("xWho").value.trim(), amt = num("xAmt");
+          if (!who) return xErr(T("Who is it?")); if (!(amt > 0)) return xErr(T("Enter an amount above zero."));
+          const next = { ...(id ? d : { id: uuid(), kind: "debt", back: [], created_at: new Date().toISOString() }), dir: picked("dir") || "lent", who: who.slice(0, 30), amount: Math.round(amt * 100) / 100, note: $("xNote").value.trim().slice(0, 60), date: $("xDate").value || today(), remind: $("xRem").value || "", acct: picked("acct") || "" };
+          try { await saveKind(next); } catch (_) { return xErr(netMsg()); }
+          st.debts = id ? st.debts.map(x => x.id === id ? next : x) : [...st.debts, next]; closeX(); render(); updatePushJobs();
+          toast(next.dir === "lent" ? next.who + " " + T("owes you") + " " + money(next.amount) : T("You owe") + " " + next.who + " " + money(next.amount));
+        } });
+  }
+  function openDebtBack(id) {
+    const d = st.debts.find(x => x.id === id); if (!d) return; const left = debtLeft(d), lent = d.dir === "lent";
+    openX('<h2 id="xTitle">' + esc(lent ? d.who + " " + T("paid you back?") : T("You paid") + " " + d.who + " " + T("back?")) + '</h2>' +
+      '<div class="fconv">' + esc(money(left)) + (d.note ? " · " + esc(d.note) : "") + '</div>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("How much")) + '</div>' + chipsHtml("how", [["all", T("All") + " " + money(left)], ["part", T("Part of it")]], "all") +
+      '<div class="field hidden" id="xPartF"><label for="xAmt">' + esc(T("Amount")) + '</label><input id="xAmt" inputmode="decimal" placeholder="0.00"></div>' +
+      '<div class="ask" style="margin:8px 0">' + esc(lent ? T("Into") : T("Paid with")) + '</div>' + chipsHtml("acct", acctChoices(), d.acct || "") + '<div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Not yet")) + '</button><button type="submit" class="btn primary">' + esc(T("Paid back")) + ' ✓</button></div></div>',
+      { pick: pickHandler, picked: (g, v) => { if (g === "how") $("xPartF").classList.toggle("hidden", v !== "part"); },
+        submit: async () => {
+          const amt = picked("how") === "part" ? num("xAmt") : left;
+          if (!(amt > 0)) return xErr(T("Enter an amount above zero."));
+          const back = [...(d.back || []), { date: today(), amount: Math.round(Math.min(amt, left) * 100) / 100, acct: picked("acct") || "" }];
+          const next = { ...d, back, done_at: amt >= left - 0.005 ? new Date().toISOString() : null };
+          try { await saveKind(next); } catch (_) { return xErr(netMsg()); }
+          st.debts = st.debts.map(x => x.id === id ? next : x); closeX(); render(); updatePushJobs();
+          toast(next.done_at ? T("All paid back ✓") : money(amt) + " " + T("back") + " · " + money(debtLeft(next)) + " " + T("to go"));
+        } });
+  }
+
+  /* ---------- savings goals ---------- */
+  const goalSaved = g => (g.ins || []).reduce((a, x) => a + x.amount, 0);
+  function goalPutThisMonth() { const m = ym(new Date()); return st.goals.reduce((a, g) => a + (g.ins || []).filter(x => (x.date || "").startsWith(m)).reduce((b, x) => b + x.amount, 0), 0); }
+  function monthsTo(by) { if (!by) return null; const [y, m] = by.split("-").map(Number), n = new Date(); return Math.max(1, (y - n.getFullYear()) * 12 + (m - 1 - n.getMonth()) + 1); }
+  function goalInfo(g) {
+    const saved = goalSaved(g), left = Math.max(0, g.target - saved), pct = g.target > 0 ? Math.min(1, saved / g.target) : 0, months = monthsTo(g.by);
+    let status = null;
+    if (g.by && left > 0) {
+      const start = new Date(g.created_at || Date.now()), [y, m] = g.by.split("-").map(Number), end = new Date(y, m, 0, 23), now = Date.now();
+      const expected = g.target * Math.min(1, Math.max(0, (now - start) / ((end - start) || 1)));
+      status = saved >= expected * 0.9 ? "on" : "behind";
+    }
+    return { saved, left, pct, months, perMonth: months && left > 0 ? left / months : null, status };
+  }
+  function ring(pct, col) { const c = 2 * Math.PI * 21; return '<svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="21" fill="none" stroke="var(--tile)" stroke-width="7"/><circle cx="26" cy="26" r="21" fill="none" stroke="' + col + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '" transform="rotate(-90 26 26)"/>' + (pct >= 1 ? '<text x="26" y="31" text-anchor="middle" font-size="16" fill="' + col + '">✓</text>' : '<text x="26" y="30" text-anchor="middle" font-size="11" font-weight="800" fill="var(--ink)">' + Math.round(pct * 100) + '%</text>') + '</svg>'; }
+  function renderGoals() {
+    if (!st.goals.length) { $("goalList").innerHTML = '<div class="empty">' + esc(T("Saving for something, like a laptop or a trip? Make it a goal and see how much to put away each month.")) + '</div>'; return; }
+    $("goalList").innerHTML = st.goals.map(g => { const i = goalInfo(g), done = i.left <= 0, col = done ? "var(--good)" : i.status === "behind" ? "var(--warn)" : "var(--good)";
+      return '<button type="button" class="goal" data-goal="' + esc(g.id) + '">' + ring(i.pct, col) + '<span><span class="t1">' + esc((g.emoji || "🎯") + " " + g.name) + '</span>' +
+        '<span class="t2">' + esc(done ? T("Reached") + " · " + money(g.target) : money(i.saved) + " " + T("of") + " " + money(g.target) + (g.by ? " · " + T("by") + " " + new Date(g.by + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "")) + '</span>' +
+        (!done && (i.status || i.perMonth) ? '<span class="t2">' + (i.status ? '<span class="pill ' + (i.status === "on" ? "good" : "warn") + '">' + esc(T(i.status === "on" ? "on track" : "a bit behind")) + '</span> ' : "") + (i.perMonth ? esc(T("save") + " " + money(Math.ceil(i.perMonth)) + "/" + T("month")) : "") + '</span>' : "") + '</span></button>'; }).join("");
+  }
+  $("goalList").addEventListener("click", e => { const b = e.target.closest("[data-goal]"); if (b) openGoalPut(b.dataset.goal); });
+  $("addGoal").addEventListener("click", () => openGoal(null));
+  const GOAL_EMOJI = ["💻", "✈️", "📱", "🎓", "🚗", "🏠", "🎁", "💍", "🎧", "🛟"];
+  function openGoal(id) {
+    const g = id ? st.goals.find(x => x.id === id) : { name: "", emoji: "🎯", target: "", by: "" };
+    openX('<h2 id="xTitle">' + esc(id ? T("Edit goal") : T("New savings goal")) + '</h2>' +
+      '<div class="field"><label for="xName">' + esc(T("What for")) + '</label><input id="xName" maxlength="30" value="' + esc(g.name) + '" placeholder="' + esc(T("e.g. Laptop")) + '" autofocus></div>' +
+      chipsHtml("emoji", GOAL_EMOJI.map(x => [x, x]), g.emoji) +
+      '<div class="row2"><div class="field"><label for="xAmt">' + esc(T("How much")) + '</label><input id="xAmt" class="big" inputmode="decimal" value="' + (g.target || "") + '" placeholder="0.00"></div><div class="field"><label for="xBy">' + esc(T("By when (optional)")) + '</label><input id="xBy" type="month" value="' + esc(g.by || "") + '"></div></div>' +
+      '<div class="fconv hidden" id="xPer"></div><div class="err"></div>' +
+      '<div class="actions">' + (id ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(id ? T("Save") : T("Create goal")) + '</button></div></div>',
+      { pick: pickHandler,
+        del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } const { error } = await delRow("lists", id); if (error) return xErr(netMsg()); st.goals = st.goals.filter(x => x.id !== id); closeX(); render(); toast(T("Goal deleted. The money in it is free to spend again.")); },
+        submit: async () => {
+          const name = $("xName").value.trim(), amt = num("xAmt");
+          if (!name) return xErr(T("What are you saving for?")); if (!(amt > 0)) return xErr(T("Enter an amount above zero."));
+          const next = { ...(id ? g : { id: uuid(), kind: "goal", ins: [], created_at: new Date().toISOString() }), name: name.slice(0, 30), emoji: picked("emoji") || "🎯", target: Math.round(amt * 100) / 100, by: $("xBy").value || "" };
+          try { await saveKind(next); } catch (_) { return xErr(netMsg()); }
+          st.goals = id ? st.goals.map(x => x.id === id ? next : x) : [...st.goals, next]; closeX(); render();
+          toast(id ? T("Saved") : T("Goal created") + " · " + next.name);
+        } });
+    const per = () => { const a = num("xAmt"), mo = monthsTo($("xBy").value); const show = a > 0 && mo; $("xPer").classList.toggle("hidden", !show); if (show) $("xPer").innerHTML = T("That's about") + ' <b class="num">' + esc(money(Math.ceil((a - (id ? goalSaved(g) : 0)) / mo))) + '</b> ' + esc(T("a month from now.")); };
+    $("xAmt").addEventListener("input", per); $("xBy").addEventListener("change", per); per();
+  }
+  function openGoalPut(id) {
+    const g = st.goals.find(x => x.id === id); if (!g) return; const i = goalInfo(g);
+    openX('<h2 id="xTitle">' + esc((g.emoji || "🎯") + " " + g.name) + '</h2>' +
+      '<div class="bar" style="height:12px"><i style="width:' + Math.round(i.pct * 100) + '%;background:var(--good)"></i></div>' +
+      '<p class="sub" style="margin-top:6px">' + esc(money(i.saved) + " " + T("saved") + " · " + money(i.left) + " " + T("to go") + (i.months ? " · " + i.months + " " + T(i.months === 1 ? "month left" : "months left") : "")) + '</p>' +
+      chipsHtml("dir", [["in", T("Put in")], ["out", T("Take out")]], "in") +
+      '<div class="field"><label for="xAmt">' + esc(T("Amount")) + '</label><input id="xAmt" class="big" inputmode="decimal" placeholder="0.00" value="' + (i.perMonth ? Math.ceil(i.perMonth) : "") + '" autofocus></div>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("From")) + '</div>' + chipsHtml("acct", acctChoices(), st.settings.lastAcct || "") + '<div class="err"></div>' +
+      '<div class="actions"><button type="button" class="btn" data-x="edit">' + esc(T("Edit")) + '</button><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Save")) + '</button></div></div>',
+      { edit: () => openGoal(id), pick: b => { if (b.dataset.g === "acct" && b.getAttribute("aria-pressed") === "true") { b.setAttribute("aria-pressed", "false"); return; } pickHandler(b); },
+        submit: async () => {
+          let amt = num("xAmt"); if (!(amt > 0)) return xErr(T("Enter an amount above zero."));
+          const out = picked("dir") === "out"; if (out) amt = -Math.min(amt, i.saved);
+          if (!amt) return xErr(T("There's nothing in this goal to take out."));
+          const next = { ...g, ins: [...(g.ins || []), { date: today(), amount: Math.round(amt * 100) / 100, acct: picked("acct") || "" }] };
+          try { await saveKind(next); } catch (_) { return xErr(netMsg()); }
+          st.goals = st.goals.map(x => x.id === id ? next : x); closeX(); render();
+          const ni = goalInfo(next); toast(ni.left <= 0 ? "🎉 " + T("Goal reached!") : (out ? T("Took out") : T("Added")) + " " + money(Math.abs(amt)) + " · " + Math.round(ni.pct * 100) + "%");
+        } });
+  }
+
+  function updatePushJobs() {} // filled in by bill reminders
   /* ---------- gentle setup cards on Home (instead of forcing setup at sign-up) ---------- */
   let rcodeShown = false;
   function renderSetupCards() {
@@ -920,7 +1153,8 @@
     $("freeLbl").textContent = "Free to spend · " + monthName(nowM, true).split(" ")[0];
     $("freeAmt").innerHTML = (free < 0 ? "−" : "") + esc(money(Math.abs(free))).replace(/(\.\d\d)$/, "<small>$1</small>");
     $("freeAmt").style.color = free < 0 ? "var(--bad)" : "";
-    $("freeSub").textContent = planned > 0 ? "after " + money(planned) + " set aside for " + openPlans().length + (openPlans().length === 1 ? " plan" : " plans") : (cur.length ? "money in minus what you spent" : "Add money in or an expense to get started");
+    const nP = openPlans().length, gPut = goalPutThisMonth();
+    $("freeSub").textContent = planned > 0 ? "after " + money(planned) + " set aside" + (nP ? " for " + nP + (nP === 1 ? " plan" : " plans") + (gPut > 0 ? " and goals" : "") : gPut > 0 ? " for goals" : "") : (cur.length ? "money in minus what you spent" : "Add money in or an expense to get started");
     $("keptPill").innerHTML = s.i > 0 ? (free >= 0 ? '<span class="pill accent">' + Math.round(free / s.i * 100) + '% kept</span>' : '<span class="pill bad">Short ' + esc(money(-free)) + '</span>') : "";
     $("kIn").textContent = money(s.i);
     $("kOut").textContent = money(s.o);
@@ -942,6 +1176,9 @@
     renderHomeBudgets();
     renderRecent();
     renderPlans(net);
+    renderAccts();
+    renderGoals();
+    renderDebts();
     renderRepeats();
     renderLists();
     renderBudgets(cur);
@@ -2152,7 +2389,7 @@
     const w = planWindow(x);
     return w.status === "ended" ? 0 : Math.max(0, x.amount - planSpent(x, w));
   }
-  function plannedTotal() { return openPlans().reduce((a, x) => a + planLeft(x), 0) + st.lists.reduce((a, l) => a + listLeft(l), 0); }
+  function plannedTotal() { return openPlans().reduce((a, x) => a + planLeft(x), 0) + st.lists.reduce((a, l) => a + listLeft(l), 0) + goalPutThisMonth(); }
   function rangeLabel(a, b) {
     const da = new Date(a + "T12:00:00"), db = new Date(b + "T12:00:00");
     const f = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
@@ -2431,6 +2668,7 @@
     if (t) { Object.assign(ed, { id: t.id, type: t.type, category: t.category, receiptPath: t.receipt_path || null }); const lp = st.plans.find(x => x.paid_tx_id === t.id); ed.planId = lp ? lp.id : null; }
     $("entryTitle").textContent = t ? "Edit entry" : ed.fromReceipt ? "New receipt" : ed.type === "income" ? "Money in" : "New expense";
     ed.ccy = t && t.orig ? t.orig.ccy : home(); ed.origRate = t && t.orig ? t.orig.rate : null;
+    ed.acct = t ? (t.acct || "") : (st.settings.lastAcct || ""); renderAcctChips();
     $("fAmt").value = t ? String(t.orig ? t.orig.amount : t.amount) : "";
     syncCcy();
     $("fDate").value = t ? t.date : today();
@@ -2456,6 +2694,7 @@
     $("fNoteLbl").textContent = ed.type === "income" ? "From / for what" : "Where / what";
     $("fNote").placeholder = ed.type === "income" ? "e.g. Shift pay, allowance" : "e.g. Winners supermarket";
     $("askLbl").textContent = ed.type === "income" ? "What kind of money is this?" : "What does this fall under?";
+    $("acctLbl").textContent = ed.type === "income" ? "Received in" : "Paid with";
     renderChips();
     renderPlanPick();
   }
@@ -2514,6 +2753,7 @@
       }
       const row = { type: ed.type, amount: Math.round(homeAmt * 100) / 100, category: ed.category, note: $("fNote").value.trim().slice(0, 120), date: $("fDate").value, receipt_path };
       if (orig) row.orig = orig;
+      if (ed.acct && accts().some(a => a.id === ed.acct)) { row.acct = ed.acct; if (st.settings.lastAcct !== ed.acct) { st.settings.lastAcct = ed.acct; saveSettings().catch(() => {}); } }
       const prevTx = ed.id ? st.txs.find(t => t.id === ed.id) : null;
       let rule = null;
       if (!ed.id && ed.repeat) rule = { id: uuid(), every: ed.repeat, type: row.type, amount: row.amount, category: row.category, note: row.note, start: row.date, upto: row.date };

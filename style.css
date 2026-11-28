@@ -809,3 +809,51 @@ body.padopen .tabbar .fab { visibility: hidden; }
 body.padsheet #alertOv .sheet { margin-bottom: 300px; }
 body.padsheet #alertOv .actions { display: none; }
 #amtDateRow { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+
+/* ---------- accounts ---------- */
+.accts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 2px -16px 0; padding: 2px 16px 4px; }
+.accts::-webkit-scrollbar { display: none; }
+.accts:empty { display: none; }
+.acct { flex: none; min-width: 118px; display: grid; gap: 2px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; color: inherit; box-shadow: var(--shadow); }
+.acct .aic { font-size: 18px; }
+.acct .an { font-size: 12px; color: var(--muted); }
+.acct b { font-size: 15px; }
+.acct b.neg { color: var(--bad); }
+.acct.move { min-width: 96px; background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+.acct.move .an { color: var(--accent-ink); font-weight: 700; }
+.setrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--tile); }
+.setrow > div { display: grid; }
+.bigbal { font: 800 30px/1.1 var(--font-display); margin: 2px 0 10px; }
+.xlist { display: grid; max-height: 46vh; overflow-y: auto; }
+.xrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; width: 100%; }
+.xrow:first-child { border-top: 0; }
+.xrow > span { display: grid; min-width: 0; }
+.xrow .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xrow b.in, .debt b.in { color: var(--good); } .xrow b.out, .debt b.out { color: var(--bad); }
+#xOv .sheet { max-height: 90vh; overflow-y: auto; }
+#xOv .chips { margin-bottom: 4px; }
+.pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+/* lent & borrowed */
+.owed { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.owed > div { display: grid; border-radius: 14px; padding: 9px 12px; }
+.owed span { font-size: 12px; color: var(--muted); }
+.owed b { font-size: 18px; }
+.owed .in { background: var(--good-soft); } .owed .in b { color: var(--good); }
+.owed .out { background: var(--bad-soft); } .owed .out b { color: var(--bad); }
+.debt { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.debt .who { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; }
+.debt .body { background: none; border: 0; text-align: left; color: inherit; padding: 0; min-width: 0; }
+.debt .t1 { font-weight: 650; }
+.debt .t2 { font-size: 12px; color: var(--muted); }
+.debt.done { opacity: .6; }
+.debt .tick { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); background: none; color: var(--muted); display: grid; place-items: center; font-weight: 800; }
+.debt .tick.on { background: var(--good); border-color: var(--good); color: #fff; }
+/* goals */
+.goal { width: 100%; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; }
+.goal:first-child { border-top: 0; }
+.goal > span { display: grid; gap: 1px; min-width: 0; }
+.goal .t1 { font-weight: 650; }
+.goal .t2 { font-size: 12px; color: var(--muted); }
+.ring { width: 52px; height: 52px; }
+.bar { height: 8px; border-radius: 8px; background: var(--tile); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 8px; }

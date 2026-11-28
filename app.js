@@ -2592,8 +2592,9 @@
           changed = true;
         }
       }
-      st.settings.cardsV = 2; await saveSettings();
-      if (changed) render();
+      // Only write when something moved: new accounts have nothing to move, and an extra settings write could race with their first edits.
+      st.settings.cardsV = 2;
+      if (changed) { await saveSettings(); render(); }
     } catch (_) {} finally { cardsMoving = false; }
   }
 

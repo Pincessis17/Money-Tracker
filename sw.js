@@ -24,7 +24,7 @@ self.addEventListener("notificationclick", e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.postMessage({ type: /add=expense/.test(url) ? "add-expense" : /tab=rates/.test(url) ? "open-rates" : "open" }); return c.focus(); }
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) { const tab = (url.match(/tab=(\w+)/) || [])[1]; c.postMessage(/add=expense/.test(url) ? { type: "add-expense" } : /recap=1/.test(url) ? { type: "open-recap" } : tab ? { type: "open-tab", tab } : { type: "open" }); return c.focus(); }
     return self.clients.openWindow(url);
   }));
 });

@@ -618,7 +618,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "" };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "" };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -641,12 +641,14 @@
     render();
     runRepeats();
     if (wantAdd) { wantAdd = false; setTimeout(openFromReminder, 400); }
-    if (wantRates) { wantRates = false; showTab("rates"); }
+    if (wantRates) { wantRates = false; showTab(wantRates0); }
+    if (wantRecap) { wantRecap = false; openRecap(shiftMonth(ym(new Date()), -1)); } else if (!offline) maybeRecap();
+    if (!offline) updatePushJobs();
   }
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "" });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "" });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());
@@ -782,12 +784,13 @@
     $("repList").innerHTML = list.map(r => {
       const inc = r.type === "income", nd = new Date(nextDue(r) + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
       return '<div class="plan"><span class="tick period" aria-hidden="true" style="color:' + catColor(r.category, r.type) + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></span>' +
-        '<div class="body"><div class="t1">' + esc(r.note || r.category) + '</div><div class="t2">' + esc(everyText(r)) + ' · next ' + esc(nd) + '</div></div>' +
+        '<button type="button" class="body" data-rep="' + esc(r.id) + '"><div class="t1">' + esc(r.note || r.category) + '</div><div class="t2">' + esc(everyText(r)) + ' · next ' + esc(nd) + (r.remind != null ? " · 🔔" : "") + '</div></button>' +
         '<span class="amt num ' + (inc ? "in" : "out") + '">' + (inc ? "+" : "−") + esc(money(r.amount)) + '</span>' +
         '<button type="button" class="iconb" data-rstop="' + esc(r.id) + '" aria-label="Stop repeating ' + esc(r.note || r.category) + '">' + BIN + '</button></div>';
     }).join("");
   }
   $("repList").addEventListener("click", async e => {
+    const o = e.target.closest("[data-rep]"); if (o) return openRepeat(o.dataset.rep);
     const b = e.target.closest("[data-rstop]"); if (!b) return;
     if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.classList.add("armed"); toast(T("Tap the bin again to stop it. Entries already added stay.")); setTimeout(() => { b.dataset.confirm = ""; b.classList.remove("armed"); }, 3000); return; }
     st.settings.recurring = reps().filter(r => r.id !== b.dataset.rstop);
@@ -876,9 +879,10 @@
   }
   // Tapping the reminder opens the expense form.
   function openFromReminder() { if (st.key && !$("entryOv").classList.contains("open")) { showTab("home"); openEntry({ type: "expense" }); } }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (!e.data) return; if (e.data.type === "add-expense") openFromReminder(); if (e.data.type === "open-rates" && st.key) showTab("rates"); });
-  let wantAdd = /[?&]add=expense/.test(location.search), wantRates = /[?&]tab=rates/.test(location.search);
-  if (wantAdd || wantRates) history.replaceState(null, "", location.pathname);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (!e.data) return; if (e.data.type === "add-expense") openFromReminder(); if (e.data.type === "open-rates" && st.key) showTab("rates"); if (e.data.type === "open-tab" && st.key) showTab(e.data.tab); if (e.data.type === "open-recap" && st.key) openRecap(shiftMonth(ym(new Date()), -1)); });
+  const tabM = location.search.match(/[?&]tab=(home|journal|plans|rates)/);
+  let wantAdd = /[?&]add=expense/.test(location.search), wantRates = !!tabM, wantRates0 = tabM ? tabM[1] : "home", wantRecap = /[?&]recap=1/.test(location.search);
+  if (wantAdd || wantRates || wantRecap) history.replaceState(null, "", location.pathname);
 
   /* ---------- accounts: cash, bank card, mobile money ---------- */
   const DEF_ACCTS = [{ id: "cash", name: "Cash", icon: "💵", start: 0 }, { id: "bank", name: "Bank", icon: "💳", start: 0 }];
@@ -1016,7 +1020,8 @@
           if (!who) return xErr(T("Who is it?")); if (!(amt > 0)) return xErr(T("Enter an amount above zero."));
           const next = { ...(id ? d : { id: uuid(), kind: "debt", back: [], created_at: new Date().toISOString() }), dir: picked("dir") || "lent", who: who.slice(0, 30), amount: Math.round(amt * 100) / 100, note: $("xNote").value.trim().slice(0, 60), date: $("xDate").value || today(), remind: $("xRem").value || "", acct: picked("acct") || "" };
           try { await saveKind(next); } catch (_) { return xErr(netMsg()); }
-          st.debts = id ? st.debts.map(x => x.id === id ? next : x) : [...st.debts, next]; closeX(); render(); updatePushJobs();
+          st.debts = id ? st.debts.map(x => x.id === id ? next : x) : [...st.debts, next]; closeX(); render();
+          if (next.remind && !next.done_at) ensurePush().then(ok => { updatePushJobs(); if (!ok) toast(T("Allow notifications for My Money so it can tell you.")); }); else updatePushJobs();
           toast(next.dir === "lent" ? next.who + " " + T("owes you") + " " + money(next.amount) : T("You owe") + " " + next.who + " " + money(next.amount));
         } });
   }
@@ -1107,7 +1112,120 @@
         } });
   }
 
-  function updatePushJobs() {} // filled in by bill reminders
+  /* ---------- bill reminders ---------- */
+  function openRepeat(id) {
+    const r = reps().find(x => x.id === id); if (!r) return;
+    const cur = r.remind == null ? "" : String(r.remind);
+    openX('<h2 id="xTitle">' + esc((r.note || r.category) + " · " + money(r.amount)) + '</h2><p class="sub">' + esc(everyText(r)) + " · " + esc(T("next")) + " " + esc(new Date(nextDue(r) + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })) + '</p>' +
+      '<div class="ask" style="margin:12px 0 8px">' + esc(T("Remind me")) + '</div>' + chipsHtml("rem", [["", T("Don't")], ["0", T("On the day")], ["1", T("1 day before")], ["3", T("3 days before")]], cur) +
+      '<p class="sub" style="margin-top:8px">' + esc(T("The notification just says a bill is due. Names and amounts stay private on your phone.")) + '</p><div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn primary" data-x="save">' + esc(T("Done")) + '</button></div></div>',
+      { pick: pickHandler, save: async () => {
+        const v = picked("rem"); const remind = v === "" ? null : Number(v);
+        if (remind != null && !(await ensurePush())) return xErr(pushOK() ? T("Allow notifications for My Money so it can tell you.") : T("This browser can't show notifications."));
+        r.remind = remind;
+        try { await saveSettings(); } catch (_) { return xErr(netMsg()); }
+        closeX(); render(); updatePushJobs();
+        toast(remind == null ? T("No reminder") : T("Reminder set"));
+      } });
+  }
+  // Notifications need the phone signed up; reuse the daily-reminder sign-up without turning the daily one on.
+  async function ensurePush() {
+    try {
+      const sub = await pushSub(); if (!sub) return false;
+      const { data: row } = await sb.from("push_subs").select("daily").eq("endpoint", sub.endpoint).maybeSingle();
+      if (!row) await saveReminder(sub, false);
+      return true;
+    } catch (_) { return false; }
+  }
+  // Tell the server which days to send a reminder: only dates and kinds, no names or amounts.
+  let jobsKey = "";
+  async function updatePushJobs() {
+    if (!st.user || !st.key) return;
+    const t = today(), horizon = new Date(Date.now() + 70 * 86400e3).toISOString().slice(0, 10), jobs = [];
+    for (const r of reps()) {
+      if (r.remind == null) continue;
+      let due = nextDue(r), guard = 0;
+      while (due <= horizon && guard++ < 12) {
+        const d = new Date(due + "T12:00:00"); d.setDate(d.getDate() - r.remind);
+        const on = ym(d) + "-" + String(d.getDate()).padStart(2, "0");
+        if (on >= t) jobs.push({ send_on: on, kind: "bill", days: r.remind });
+        due = addPeriod(due, r.every, Number(r.start.slice(8, 10)));
+      }
+    }
+    for (const d of st.debts) if (!d.done_at && d.remind && d.remind >= t) jobs.push({ send_on: d.remind, kind: "debt", days: 0 });
+    const key = JSON.stringify(jobs.sort((a, b) => (a.send_on + a.kind).localeCompare(b.send_on + b.kind)));
+    if (key === jobsKey) return;
+    try {
+      const { error } = await sb.from("push_jobs").delete().eq("user_id", st.user.id);
+      if (error) return;
+      if (jobs.length) { const { error: e2 } = await sb.from("push_jobs").insert(jobs.map(j => ({ ...j, user_id: st.user.id }))); if (e2) return; }
+      jobsKey = key;
+    } catch (_) {}
+  }
+
+  /* ---------- monthly recap ---------- */
+  let rc = { m: null, page: 0, pages: [] };
+  function recapData(m) {
+    const txs = monthTx(m), s = sums(txs), prevM = shiftMonth(m, -1), p = sums(monthTx(prevM));
+    const byCat = {}, byDay = {};
+    for (const t of txs) if (t.type !== "income") { byCat[t.category || "Other"] = (byCat[t.category || "Other"] || 0) + t.amount; (byDay[t.date] = byDay[t.date] || { sum: 0, cats: {} }).sum += t.amount; byDay[t.date].cats[t.category] = (byDay[t.date].cats[t.category] || 0) + t.amount; }
+    const prevCat = {}; for (const t of monthTx(prevM)) if (t.type !== "income") prevCat[t.category || "Other"] = (prevCat[t.category || "Other"] || 0) + t.amount;
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    const big = Object.entries(byDay).sort((a, b) => b[1].sum - a[1].sum)[0];
+    const changes = cats.slice(0, 5).map(([c, v]) => ({ c, v, was: prevCat[c] || 0, pct: prevCat[c] ? (v - prevCat[c]) / prevCat[c] * 100 : null }));
+    const limits = Object.keys(st.settings.budgets || {}).map(c => ({ c, st: budgetState(c, m) })).filter(x => x.st);
+    const goalIn = st.goals.map(g => ({ g, put: (g.ins || []).filter(x => (x.date || "").startsWith(m)).reduce((a, x) => a + x.amount, 0) })).filter(x => x.put);
+    return { m, s, p, cats, big, changes, limits, goalIn, any: txs.length > 0 };
+  }
+  function recapPages(d) {
+    const mName = new Date(d.m + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long" }), prevName = new Date(shiftMonth(d.m, -1) + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long" });
+    const kept = d.s.i - d.s.o, diff = d.s.o - d.p.o;
+    const head = (k, h) => '<div class="rcm">' + esc(k) + '</div><h2 class="rch">' + h + '</h2>';
+    const box = (k, v, note) => '<div class="rcbox"><div class="k">' + esc(k) + '</div><div class="v num">' + esc(v) + '</div>' + (note ? '<div class="rn">' + note + '</div>' : "") + '</div>';
+    const p1 = head(T("Your") + " " + mName, kept >= 0 ? esc(T("You kept")) + ' <span class="num">' + esc(money(kept)) + '</span> 🎉' : esc(T("You spent")) + ' <span class="num">' + esc(money(-kept)) + '</span> ' + esc(T("more than came in"))) +
+      box(T("Money in"), money(d.s.i)) + box(T("Spent"), money(d.s.o), d.p.o ? (diff <= 0 ? "▼ " + esc(money(-diff)) + " " + esc(T("less than")) + " " + esc(prevName) : "▲ " + esc(money(diff)) + " " + esc(T("more than")) + " " + esc(prevName)) : "") +
+      (d.big ? box(T("Biggest day"), new Date(d.big[0] + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · " + money(d.big[1].sum), esc(T("Mostly")) + " " + esc(Object.entries(d.big[1].cats).sort((a, b) => b[1] - a[1])[0][0])) : "");
+    const top = d.cats[0] ? d.cats[0][1] : 1;
+    const ch = d.changes.filter(x => x.pct != null && Math.abs(x.pct) >= 10).slice(0, 3);
+    const p2 = head(T("Where it went"), d.cats[0] ? esc(d.cats[0][0]) + " " + esc(T("led")) : esc(T("No spending recorded"))) +
+      d.cats.slice(0, 5).map(([c, v]) => '<div class="rccat"><span>' + esc(c) + '</span><span class="rcbar"><i style="width:' + Math.max(4, v / top * 100) + '%"></i></span><span class="num">' + esc(money(v)) + '</span></div>').join("") +
+      (d.p.o ? '<div class="rcbox" style="margin-top:12px"><div class="k">' + esc(T("Compared with")) + " " + esc(prevName) + '</div><div class="rn">' + (ch.length ? ch.map(x => esc(x.c) + " <b>" + (x.pct > 0 ? esc(T("up")) : esc(T("down"))) + " " + Math.abs(Math.round(x.pct)) + "%</b>").join("<br>") : esc(T("About the same as before."))) + '</div></div>' : "");
+    const keptL = d.limits.filter(x => x.st.left >= 0).length;
+    const worst = d.changes.filter(x => x.pct != null && x.pct >= 15).sort((a, b) => b.pct - a.pct)[0];
+    const over = d.limits.find(x => x.st.left < 0);
+    const tip = over ? T("Over the limit in") + " " + over.c + ". " + T("A limit of about") + " " + money(Math.ceil(over.st.spent / 100) * 100) + " " + T("would fit how you've been spending.") :
+      worst ? worst.c + " " + T("went up by") + " " + Math.round(worst.pct) + "%. " + T("Keep an eye on it this month.") : kept >= 0 ? T("Nice month. Try putting part of what you kept into a savings goal.") : T("Spending was more than what came in. Setting a limit or two can help.");
+    const p3 = head(T("How you did"), d.limits.length ? keptL + " " + esc(T("of")) + " " + d.limits.length + " " + esc(T("limits kept")) : esc(T("Your month in short"))) +
+      (d.limits.length ? '<div class="rcbox"><div class="k">' + esc(T("Spending limits")) + '</div><div class="rn">' + d.limits.map(x => (x.st.left >= 0 ? "✓ " : "✗ ") + esc(x.c) + (x.st.left < 0 ? " (" + esc(T("over by")) + " " + esc(money(-x.st.left)) + ")" : "")).join("<br>") + '</div></div>' : "") +
+      (d.goalIn.length ? '<div class="rcbox"><div class="k">' + esc(T("Savings goals")) + '</div><div class="rn">' + d.goalIn.map(x => esc((x.g.emoji || "🎯") + " " + x.g.name) + " +" + esc(money(x.put)) + " → " + Math.round(goalInfo(x.g).pct * 100) + "%").join("<br>") + '</div></div>' : "") +
+      '<div class="rcbox"><div class="k">' + esc(T("For this month")) + '</div><div class="rn">' + esc(tip) + '</div></div>';
+    return [p1, p2, p3];
+  }
+  function openRecap(m) {
+    const d = recapData(m); if (!d.any) { toast(T("Nothing recorded that month yet.")); return; }
+    rc = { m, page: 0, pages: recapPages(d) }; drawRecap();
+    $("recapView").classList.remove("hidden"); document.body.classList.add("recapopen");
+  }
+  function drawRecap() {
+    $("rcPage").innerHTML = rc.pages[rc.page];
+    $("rcDots").innerHTML = rc.pages.map((_, i) => '<i class="' + (i <= rc.page ? "on" : "") + '"></i>').join("");
+    $("rcPrev").classList.toggle("hidden", rc.page === 0);
+    $("rcNext").textContent = rc.page === rc.pages.length - 1 ? T("Done") : T("Next") + " ›";
+  }
+  function closeRecap() { $("recapView").classList.add("hidden"); document.body.classList.remove("recapopen"); }
+  $("rcNext").addEventListener("click", () => { if (rc.page < rc.pages.length - 1) { rc.page++; drawRecap(); } else closeRecap(); });
+  $("rcPrev").addEventListener("click", () => { if (rc.page > 0) { rc.page--; drawRecap(); } });
+  $("rcClose").addEventListener("click", closeRecap);
+  $("openRecap").addEventListener("click", () => openRecap(st.month === ym(new Date()) && !monthTx(st.month).length ? shiftMonth(st.month, -1) : st.month));
+  // Once a month: last month's recap, the first time the app is opened.
+  function maybeRecap() {
+    const now = ym(new Date()), last = shiftMonth(now, -1);
+    if (st.settings.recapSeen === now) return;
+    const show = monthTx(last).length >= 3;
+    st.settings.recapSeen = now; saveSettings().catch(() => {});
+    if (show) setTimeout(() => { if ($("wback").classList.contains("hidden") || $("wback").classList.contains("out")) openRecap(last); else setTimeout(() => openRecap(last), 6500); }, 600);
+  }
 
   /* ---------- app lock (this phone only) ---------- */
   // The PIN never leaves the phone: only a slow hash of it is kept, next to the person's id.

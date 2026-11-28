@@ -3,7 +3,9 @@
 // POST -> run by the scheduler every 15 minutes:
 //   1. sends "Did you spend anything today?" to each phone whose chosen time has passed today,
 //      at most once a day, and not if they already added something today;
-//   2. checks rate alerts ("tell me when 1 USD is above Rs 48") against today's rates, once each.
+//   2. checks rate alerts ("tell me when 1 USD is above Rs 48") against today's rates, once each;
+//   3. sends reminders people set (a bill coming up, money lent or borrowed) from 09:00 their time;
+//   4. on the 1st, from 09:00, says last month's recap is ready.
 // Nothing about anyone's money is read or sent.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -29,6 +31,19 @@ async function murRates() {
   for (const r of data || []) { if (r.source === "mcb") mcb[r.ccy] = Number(r.mid); else out[r.ccy] = Number(r.mid); }
   return { ...out, ...mcb };
 }
+
+// Reminder texts carry no names or amounts: those stay encrypted on the phone.
+const JOB: Record<string, (kind: string, days: number) => string> = {
+  en: (k, d) => k === "debt" ? "A reminder you set about money lent or borrowed is due today." : d === 0 ? "You have a bill due today. Tap to see it." : d === 1 ? "You have a bill due tomorrow. Tap to see it." : `You have a bill due in ${d} days. Tap to see it.`,
+  fr: (k, d) => k === "debt" ? "Un rappel que vous avez créé pour un prêt ou une dette arrive aujourd'hui." : d === 0 ? "Vous avez une facture à payer aujourd'hui." : d === 1 ? "Vous avez une facture à payer demain." : `Vous avez une facture à payer dans ${d} jours.`,
+  mfe: (k, d) => k === "debt" ? "Enn rapel ki ou finn met lor larzan prete ouswa anprinte li pou azordi." : d === 0 ? "Ou ena enn bill pou pey azordi." : d === 1 ? "Ou ena enn bill pou pey demin." : `Ou ena enn bill pou pey dan ${d} zour.`,
+};
+const RECAP: Record<string, (m: string) => { title: string; body: string }> = {
+  en: m => ({ title: `Your ${m} recap is ready 🎉`, body: "See where your money went last month." }),
+  fr: m => ({ title: `Votre bilan de ${m} est prêt 🎉`, body: "Voyez où est passé votre argent le mois dernier." }),
+  mfe: m => ({ title: `Ou rezime ${m} pare 🎉`, body: "Get kot ou larzan finn ale mwa pase." }),
+};
+const lastMonthName = (date: string, lang: string) => { const [y, m] = date.split("-").map(Number); return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long" }).format(new Date(Date.UTC(y, m - 2, 15))); };
 
 const TEXT: Record<string, { title: string; body: string }> = {
   en: { title: "My Money", body: "Did you spend anything today? Tap to add it." },
@@ -83,6 +98,28 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Reminders people set.
+    let jobsSent = 0;
+    const { data: jobs } = await db.from("push_jobs").select("*").is("sent_at", null);
+    for (const j of jobs || []) {
+      const mine = (subs || []).filter(s => s.user_id === j.user_id); if (!mine.length) continue;
+      const now = localNow(mine[0].tz);
+      if (j.send_on > now.date || now.time < "09:00") continue;
+      for (const s of mine) { const lang = JOB[s.lang] ? s.lang : "en"; await send(s, { title: "My Money", body: JOB[lang](j.kind, j.days), url: "./?tab=plans", tag: "job-" + j.id }); }
+      await db.from("push_jobs").update({ sent_at: new Date().toISOString() }).eq("id", j.id);
+      jobsSent++;
+    }
+    // Monthly recap ready.
+    let recaps = 0;
+    for (const s of subs || []) {
+      const now = localNow(s.tz), month = now.date.slice(0, 7);
+      if (now.date.slice(8) !== "01" || now.time < "09:00" || s.last_recap === month) continue;
+      const lang = RECAP[s.lang] ? s.lang : "en", t = RECAP[lang](lastMonthName(now.date, lang));
+      await send(s, { title: t.title, body: t.body, url: "./?recap=1", tag: "recap-" + month });
+      await db.from("push_subs").update({ last_recap: month }).eq("id", s.id);
+      recaps++;
+    }
+
     for (const s of subs || []) {
       if (s.daily === false) continue;
       const now = localNow(s.tz);
@@ -99,7 +136,7 @@ Deno.serve(async (req) => {
         else await db.from("push_subs").update({ last_sent: now.date }).eq("id", s.id); // don't retry all day
       }
     }
-    return json({ checked: subs?.length || 0, sent, removed, alerted });
+    return json({ checked: subs?.length || 0, sent, removed, alerted, jobsSent, recaps });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }

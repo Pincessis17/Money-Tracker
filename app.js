@@ -775,7 +775,7 @@
   };
   // Picture icons for some categories, also matched by name for categories people add themselves.
   const CAT_IMG = [[/grocer|supermarket|market/i, "groceries"], [/bill|phone|electric|water|internet|utilit|wifi/i, "bills"], [/rent|housing|house|home/i, "rent"],
-    [/saving/i, "savings"], [/health|medic|doctor|pharm|hospital|gym|fitness/i, "health"], [/subscri|netflix|spotify|stream/i, "subscriptions"], [/^other|misc/i, "other"], [/transport|bus|taxi|fuel|petrol|car\b/i, "transport"]];
+    [/saving/i, "savings"], [/health|medic|doctor|pharm|hospital|gym|fitness/i, "health"], [/subscri|netflix|spotify|stream/i, "subscriptions"], [/^other|misc/i, "other"], [/transport|\bbus\b|taxi|fuel|petrol|\bcar\b/i, "transport"]];
   function catImg(cat) { const c = String(cat || ""); const m = CAT_IMG.find(([re]) => re.test(c)); return m ? "icons/cats/" + m[1] + ".webp" : null; }
   function catIcon(cat) {
     const img = catImg(cat); if (img) return '<img class="cimg" src="' + img + '" alt="" aria-hidden="true" loading="lazy" decoding="async">';

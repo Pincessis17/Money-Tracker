@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=74">
+<link rel="stylesheet" href="style.css?v=75">
 <script>try{var t=localStorage.getItem("mm-theme");if(["sky","blush","emerald","ember","midnight","onyx"].indexOf(t)>-1)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="signedout">
@@ -492,7 +492,7 @@
       <div class="shlbl">Security</div>
       <label class="check"><input type="checkbox" id="lockOn"> Lock My Money with a PIN</label>
       <label class="check hidden" id="bioRow"><input type="checkbox" id="bioOn"> Also unlock with fingerprint or face</label>
-      <div class="setsel hidden" id="lockAfterRow"><label for="lockAfter" class="sub">Lock after</label><select id="lockAfter"><option value="0">Right away</option><option value="60">1 minute away</option><option value="300">5 minutes away</option></select></div>
+      <div class="setsel hidden" id="lockAfterRow"><label for="lockAfter" class="sub">Ask for my PIN</label><select id="lockAfter"><option value="0">Every time I open it</option><option value="60">After 1 minute unused</option><option value="300">After 5 minutes unused</option><option value="600">After 10 minutes unused</option></select></div>
       <label class="check"><input type="checkbox" id="hideAmts"> Hide amounts on Home (tap to show)</label>
     </div>
     <div class="setgrp">
@@ -776,10 +776,10 @@
   <div class="wbskip">Tap to skip</div>
   <div class="wbbar"><i></i></div>
 </div>
-<script src="i18n.js?v=74"></script>
+<script src="i18n.js?v=75"></script>
 <script src="supabase.js"></script>
-<script src="config.js?v=74"></script>
-<script src="vault.js?v=74"></script>
-<script src="app.js?v=74"></script>
+<script src="config.js?v=75"></script>
+<script src="vault.js?v=75"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>

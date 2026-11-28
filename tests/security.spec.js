@@ -2,7 +2,7 @@
 const { test, expect, signedInFresh, addEntry, skipWelcome, db } = require("./helpers");
 const pin = async (page, digits) => { for (const d of digits) await page.click(`#lkPad [data-p="${d}"]`); };
 
-test("app lock: set a PIN, it asks on reopen, wrong PIN refused, right PIN opens", async ({ page }) => {
+test("app lock: set a PIN, it asks after 5 minutes unused, wrong PIN refused, right PIN opens", async ({ page }) => {
   await signedInFresh(page);
   await page.click("#openSettings");
   await page.check("#lockOn");
@@ -12,6 +12,13 @@ test("app lock: set a PIN, it asks on reopen, wrong PIN refused, right PIN opens
   await pin(page, "2580");
   await expect(page.locator("#lockView")).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem("mm-lock"))).not.toContain("2580"); // only a hash is kept
+  // Opened again within 5 minutes: no PIN.
+  await page.reload();
+  await expect(page.locator("#view-home")).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.locator("#lockView")).toBeHidden();
+  // Unused for 6 minutes: it asks.
+  await page.addInitScript(() => { if (!sessionStorage.getItem("aged")) { sessionStorage.setItem("aged", "1"); localStorage.setItem("mm-lastuse", String(Date.now() - 6 * 60000)); } });
   await page.reload();
   await expect(page.locator("#lockView")).toBeVisible();
   await pin(page, "1111");

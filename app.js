@@ -1319,7 +1319,7 @@
     const c = lockCfg(); $("lkBio").classList.toggle("hidden", !(mode === "unlock" && c && c.bio));
     dots(); $("lockView").classList.remove("hidden"); document.body.classList.add("applocked");
   }
-  function hideLock() { $("lockView").classList.add("hidden"); document.body.classList.remove("applocked"); lk.mode = null; }
+  function hideLock() { $("lockView").classList.add("hidden"); document.body.classList.remove("applocked"); lk.mode = null; try { localStorage.setItem("mm-lastuse", String(Date.now())); } catch (_) {} }
   function dots(shake) { $("lkDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("f", i < lk.pin.length)); if (shake) { $("lkDots").classList.remove("shake"); void $("lkDots").offsetWidth; $("lkDots").classList.add("shake"); } }
   $("lkPad").addEventListener("click", async e => {
     const b = e.target.closest("[data-p]"); if (!b || !lk.mode) return;
@@ -1333,7 +1333,7 @@
     if (lk.mode === "confirm") {
       if (pin !== lk.first) { lk.pin = ""; lk.mode = "set"; $("lkMsg").textContent = T("They didn't match. Choose a 4-digit PIN"); return dots(true); }
       const salt = b64e(crypto.getRandomValues(new Uint8Array(16)));
-      saveLock({ uid: st.user.id, salt, hash: await pinHash(pin, salt), after: 60, bio: null });
+      saveLock({ uid: st.user.id, salt, hash: await pinHash(pin, salt), after: 300, v: 2, bio: null });
       hideLock(); toast(T("App lock is on")); if (lk.done) lk.done(true); return;
     }
     const c = lockCfg();
@@ -1360,12 +1360,19 @@
     return b64e(cred.rawId);
   }
   // Lock when the app opens, or when coming back after the chosen time away.
-  let awaySince = 0;
-  function lockIfNeeded(fromBoot) {
+  // The lock asks for the PIN only after the app has gone unused for the chosen time (5 minutes unless changed),
+  // whether it was in the background, closed, or left open untouched.
+  const lastUse = () => Number(localStorage.getItem("mm-lastuse") || 0);
+  const markUse = () => { try { localStorage.setItem("mm-lastuse", String(Date.now())); } catch (_) {} };
+  let useMarked = 0;
+  for (const ev of ["pointerdown", "keydown", "scroll"]) document.addEventListener(ev, () => { if (lk.mode) return; const n = Date.now(); if (n - useMarked > 10000) { useMarked = n; markUse(); } }, { passive: true, capture: true });
+  function lockIfNeeded() {
     const c = lockCfg(); if (!c || !st.user || lk.mode) return;
-    if (fromBoot || Date.now() - awaySince >= (c.after || 0) * 1000) showLock("unlock");
+    if (Date.now() - lastUse() >= (c.after || 0) * 1000) showLock("unlock");
   }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") awaySince = Date.now(); else if (awaySince) lockIfNeeded(false); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (!lk.mode) markUse(); } else lockIfNeeded(); });
+  window.addEventListener("pagehide", () => { if (!lk.mode) markUse(); });
+  setInterval(() => { const c = lockCfg(); if (c && c.after > 0 && document.visibilityState === "visible") lockIfNeeded(); }, 30000);
   async function renderSecurity() {
     const c = lockCfg();
     $("lockOn").checked = !!c; $("lockAfterRow").classList.toggle("hidden", !c);
@@ -3955,5 +3962,9 @@
   });
   window.addEventListener("pagehide", markSeen);
   if (dueWelcome()) welcomeBack(); else markSeen();
-  if (storedUser()) { const c = (() => { try { return JSON.parse(localStorage.getItem("mm-lock") || "null"); } catch (_) { return null; } })(); if (c && c.uid === storedUser().id) showLock("unlock"); }
+  if (storedUser()) { const c = (() => { try { return JSON.parse(localStorage.getItem("mm-lock") || "null"); } catch (_) { return null; } })(); if (c && c.uid === storedUser().id) {
+    // Locks set up before this change waited 1 minute; they now wait 5 minutes like new ones. People can still pick another time.
+    if (!c.v) { if (c.after === 60) c.after = 300; c.v = 2; try { localStorage.setItem("mm-lock", JSON.stringify(c)); } catch (_) {} }
+    if (Date.now() - Number(localStorage.getItem("mm-lastuse") || 0) >= (c.after || 0) * 1000) showLock("unlock");
+  } }
 })();

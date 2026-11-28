@@ -706,8 +706,8 @@ body.offline .sync::before { content: ""; display: inline-block; width: 7px; hei
 .setupcard .scic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--tile); color: var(--accent); }
 .setupcard .scav { flex: none; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--tile); }
 .setupcard .scx { flex: none; margin: -6px -6px 0 0; }
-.setupcard .scbtns { display: flex; gap: 8px; }
-.setupcard .scbtns .btn { flex: 1; }
+.setupcard .scbtns, #vCode .scbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.setupcard .scbtns .btn, #vCode .scbtns .btn { flex: 1 1 auto; }
 .setupcard .reccode.blur { filter: blur(5px); user-select: none; }
 .pwhint { font-size: 12.5px; margin: -4px 2px 0; }
 .iconb.armed { color: var(--expense); background: color-mix(in srgb, var(--expense) 12%, transparent); }

@@ -525,6 +525,16 @@
     } catch (err) { $("vErr").textContent = "Couldn't set up your vault. Check your connection and try again."; }
     finally { $("vSetupBtn").disabled = false; $("vSetupBtn").textContent = "Continue"; }
   });
+  // Opens the person's own email app with the code written in, addressed to them. The code never passes through the app's server.
+  function mailCode(code) {
+    const to = (st.user && st.user.email) || "";
+    const body = T("Your My Money recovery code:") + "\n\n" + code + "\n\n" + T("If you ever forget your password, open My Money, tap “Forgot it? Use your recovery code” and type this code.") + "\n\n" + T("Keep this email private. Anyone with this code and access to your account can open your records.");
+    const a = document.createElement("a");
+    a.href = "mailto:" + encodeURIComponent(to).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(T("My Money recovery code")) + "&body=" + encodeURIComponent(body);
+    a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+    toast(T("Your email app opens with the code. Press Send to keep a copy."));
+  }
+  $("vMail").addEventListener("click", () => mailCode($("vCodeText").textContent));
   $("vCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("vCodeText").textContent); toast("Recovery code copied"); } catch (_) { toast("Copy was blocked. Write it down instead."); } });
   $("vSaved").addEventListener("change", () => { $("vCodeDone").disabled = !$("vSaved").checked; });
   $("vCodeDone").addEventListener("click", () => { const k = st.pendingKey; st.pendingKey = null; if (k) { st.welcome = true; vaultReady(k); } });
@@ -1419,7 +1429,7 @@
         '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>' +
         '<div><b id="scR">Save your recovery code</b><p class="sub">If you ever forget your password, this code is the only way to open your records. Write it down somewhere safe.</p></div></div>' +
         '<div class="reccode num' + (rcodeShown ? "" : " blur") + '" id="scCode">' + esc(rcodeShown ? s.rcode : "XXXX-XXXX-XXXX-XXXX-XXXX") + '</div>' +
-        '<div class="scbtns">' + (rcodeShown ? '<button type="button" class="btn" data-sc="copy">Copy</button><button type="button" class="btn primary" data-sc="saved">I\'ve saved it</button>'
+        '<div class="scbtns">' + (rcodeShown ? '<button type="button" class="btn" data-sc="copy">Copy</button><button type="button" class="btn" data-sc="mail">' + esc(T("Email it to myself")) + '</button><button type="button" class="btn primary" data-sc="saved">I\'ve saved it</button>'
           : '<button type="button" class="btn primary" data-sc="show">Show code</button>') + '</div></section>');
     }
     if (st.key && !s.skipSetup && (!s.name || s.autoName)) {
@@ -1435,6 +1445,7 @@
     const a = b.dataset.sc;
     if (a === "show") { rcodeShown = true; renderSetupCards(); }
     else if (a === "copy") { try { await navigator.clipboard.writeText(st.settings.rcode); toast("Recovery code copied"); } catch (_) { toast("Copy was blocked. Write it down instead."); } }
+    else if (a === "mail") mailCode(st.settings.rcode);
     else if (a === "saved") { st.settings.rsaved = true; rcodeShown = false; renderSetupCards(); saveSettings().catch(() => {}); toast("Kept safe. You can see it again in Settings."); }
     else if (a === "profile") openSettings(true);
     else if (a === "skip") { st.settings.skipSetup = true; renderSetupCards(); saveSettings().catch(() => {}); }

@@ -31,6 +31,18 @@ test("recovery code card shows the code, then goes away once saved", async ({ pa
   await expect(page.locator("#setupCards")).not.toContainText("recovery code");
 });
 
+test("email the recovery code to yourself through your own mail app", async ({ page }) => {
+  await page.addInitScript(() => { HTMLAnchorElement.prototype.click = function () { if (this.href.startsWith("mailto:")) window.__mail = this.href; }; });
+  await signUp(page);
+  await page.click('[data-sc="show"]');
+  const code = (await page.locator("#scCode").textContent()).trim();
+  await page.click('[data-sc="mail"]');
+  const href = await page.evaluate(() => window.__mail);
+  expect(href.startsWith("mailto:amy@example.com?subject=")).toBe(true);
+  expect(decodeURIComponent(href)).toContain(code);
+  await expect(page.locator("#setupCards")).toContainText("recovery code"); // still there until they say it's saved
+});
+
 test("logging back in opens the records with no extra unlock step; a wrong password is refused", async ({ page }) => {
   await signUp(page);
   await page.click("#openSettings");

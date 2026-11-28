@@ -2400,7 +2400,8 @@
     const rows = ins.map(x => {
       let right = "", line = dd(x.date);
       if (x.amount > 0 && x.cost > 0 && rate > 0) { const paid = inHomeNow(x.cost, x.home), now = x.amount * rate; right = gainBadge(now - paid); line += " · " + T("paid") + " " + fmtHome0(paid) + " · " + T("now") + " " + fmtHome0(now); }
-      else if (x.amount < 0) line += " · " + T("taken out");
+      else if (x.amount < 0 && !x.move) line += " · " + T("taken out");
+      if (x.move) { const o = cardOf(x.peer); line += " · " + (x.amount < 0 ? T("moved to") : T("moved from")) + " " + (o ? cardLabel(o) : T("a deleted card")); }
       if (x.note) line += " · " + x.note;
       return '<button type="button" class="xrow cardin" data-x="entry" data-id="' + esc(x.id) + '"><span><span class="t1 num ' + (x.amount < 0 ? "out" : "") + '">' + (x.amount < 0 ? "−" : "+") + esc(fmtF(Math.abs(x.amount), cd.ccy)) + '</span><span class="sub">' + esc(line) + '</span></span>' + right + '</button>';
     }).join("");
@@ -2408,9 +2409,9 @@
       '<div class="cardin1"><span class="sub">' + esc(T("In this card")) + '</span><b class="display num">' + esc(fmtF(s.bal, cd.ccy)) + '</b><span class="sub">' + (s.worth != null ? "≈ " + esc(fmtHome0(s.worth)) + " " + esc(T("today")) + " · " : "") + adds + " " + esc(T(adds === 1 ? "addition" : "additions")) + '</span></div>' +
       '<button type="button" class="btn primary wide" data-x="add">+ ' + esc(T("Add money to this card")) + '</button>' +
       overall +
-      (rows ? '<div class="shlbl">' + esc(T("Each time")) + '</div><div class="xlist">' + rows + '</div>' : "") +
-      '<div class="actions">' + (s.bal > 0 ? '<button type="button" class="btn" data-x="out">− ' + esc(T("Take out")) + '</button>' : "") + '<button type="button" class="btn" data-x="edit">' + esc(T("Edit card")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div></div>',
-      { add: () => openCardMoney(id, "in"), out: () => openCardMoney(id, "out"), edit: () => openCardEdit(id), entry: b => openCardMoney(id, null, b.dataset.id) });
+      (rows ? '<div class="shlbl">' + esc(T("Each time")) + '</div><div class="xlist cardlist">' + rows + '</div>' : "") +
+      '<div class="actions">' + (s.bal > 0 ? '<button type="button" class="btn" data-x="out">− ' + esc(T("Take out")) + '</button>' : "") + (s.bal > 0 && st.cards.length > 1 ? '<button type="button" class="btn" data-x="move">⇄ ' + esc(T("Move")) + '</button>' : "") + '<button type="button" class="btn" data-x="edit">' + esc(T("Edit card")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div></div>',
+      { add: () => openCardMoney(id, "in"), out: () => openCardMoney(id, "out"), move: () => openCardMove(id), edit: () => openCardEdit(id), entry: b => openCardMoney(id, null, b.dataset.id) });
   }
   // Add money to a card, take some out, or change an earlier entry.
   function openCardMoney(id, dir, entryId) {
@@ -2434,7 +2435,9 @@
         del: async b => {
           if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; }
           const next = { ...cd, ins: (cd.ins || []).filter(e => e.id !== entryId) };
-          try { await saveCard(next); } catch (_) { return xErr(netMsg()); }
+          // A move has two sides: deleting one deletes the other too.
+          const peer = x.move ? cardOf(x.peer) : null, peerNext = peer ? { ...peer, ins: (peer.ins || []).filter(e => e.move !== x.move) } : null;
+          try { await saveCard(next); if (peerNext) await saveCard(peerNext); } catch (_) { return xErr(netMsg()); }
           render(); openCard(id); toast(T("Deleted"));
         },
         submit: async () => {
@@ -2443,12 +2446,55 @@
           if (!$("xDate").value) return xErr(T("Pick the date."));
           const bal = cardStats(cd).bal - (x ? x.amount : 0);
           if (out && a > bal + 0.004) return xErr(T("That's more than what's in this card") + " (" + fmtF(bal, c) + ").");
-          const e = { id: x ? x.id : uuid(), amount: r2(out ? -a : a), date: $("xDate").value, note: $("xNote").value.trim().slice(0, 60) };
+          const e = { ...(x && x.move ? { move: x.move, peer: x.peer } : {}), id: x ? x.id : uuid(), amount: r2(out ? -a : a), date: $("xDate").value, note: $("xNote").value.trim().slice(0, 60) };
           if (p > 0) { e.cost = r2(p); e.home = H; }
           const next = { ...cd, ins: x ? (cd.ins || []).map(y => y.id === x.id ? e : y) : [...(cd.ins || []), e] };
           try { await saveCard(next); } catch (_) { return xErr(netMsg()); }
           render(); openCard(id);
           toast(x ? T("Updated") : (out ? T("Took out") : T("Added")) + " " + fmtF(a, c));
+        } });
+    xh.input();
+  }
+  const cardLabel = cd => ((cd.bank || "").trim() + " · " + (cd.name || "").trim()).replace(/^ · | · $/g, "") || T("My card");
+  // Move money from one card to another, in the same or another currency. The price paid moves with it.
+  function openCardMove(id) {
+    const from = cardOf(id); if (!from) return;
+    const others = st.cards.filter(x => x.id !== id), s0 = cardStats(from);
+    const to0 = (others.find(x => x.ccy === from.ccy) || others[0]).id;
+    openX('<h2 id="xTitle">' + esc(T("Move money")) + '</h2><p class="sub">' + esc(T("From")) + ' ' + esc(cardLabel(from)) + ' · ' + esc(fmtF(s0.bal, from.ccy)) + ' ' + esc(T("in it")) + '</p>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("To")) + '</div>' + chipsHtml("to", others.map(x => [x.id, cardLabel(x) + " (" + x.ccy + ")"]), to0) +
+      '<div class="field"><label for="xAmt">' + esc(T("How much are you moving?")) + ' (' + esc(from.ccy) + ')</label><input id="xAmt" class="big" inputmode="decimal" placeholder="0.00" autofocus></div>' +
+      '<div class="field hidden" id="xGotF"><label for="xGot" id="xGotL"></label><input id="xGot" class="big" inputmode="decimal" placeholder="0.00"></div>' +
+      '<div class="sub cardhint2" id="xHint"></div>' +
+      '<div class="row2"><div class="field"><label for="xDate">' + esc(T("Date")) + '</label><input type="date" id="xDate" value="' + today() + '"></div><div class="field"><label for="xNote">' + esc(T("Note (optional)")) + '</label><input id="xNote" maxlength="60"></div></div><div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="back">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Move")) + '</button></div></div>',
+      { back: () => openCard(id),
+        pick: b => { pickHandler(b); $("xGot").dataset.typed = ""; xh.input(); },
+        input: t => {
+          const to = cardOf(picked("to")), a = num("xAmt"), cross = to && to.ccy !== from.ccy;
+          if (t && t.id === "xGot") $("xGot").dataset.typed = "1";
+          $("xGotF").classList.toggle("hidden", !cross);
+          if (cross) {
+            $("xGotL").textContent = T("How much arrived?") + " (" + to.ccy + ")";
+            const ra = murRate(from.ccy), rb = murRate(to.ccy);
+            if (!$("xGot").dataset.typed && a > 0 && ra > 0 && rb > 0) $("xGot").value = String(r2(a * ra / rb));
+          }
+          $("xHint").textContent = a > s0.bal + 0.004 ? T("That's more than what's in this card") + " (" + fmtF(s0.bal, from.ccy) + ")." : cross ? T("The amount that arrived is filled in at today's market rate. Change it to what your bank actually gave you.") : "";
+        },
+        submit: async () => {
+          const to = cardOf(picked("to")), a = num("xAmt");
+          if (!to) return xErr(T("Pick the card to move it to."));
+          if (!(a > 0)) return xErr(T("Enter an amount above zero."));
+          if (a > s0.bal + 0.004) return xErr(T("That's more than what's in this card") + " (" + fmtF(s0.bal, from.ccy) + ").");
+          const got = to.ccy === from.ccy ? a : num("xGot");
+          if (!(got > 0)) return xErr(T("Enter how much arrived."));
+          if (!$("xDate").value) return xErr(T("Pick the date."));
+          const mv = uuid(), date = $("xDate").value, note = $("xNote").value.trim().slice(0, 60);
+          const outE = { id: uuid(), amount: r2(-a), date, note, move: mv, peer: to.id }, inE = { id: uuid(), amount: r2(got), date, note, move: mv, peer: from.id };
+          // What was paid for the money that moves goes with it, when the whole card has a price.
+          if (s0.g && !s0.g.part && s0.g.amt > 0) { inE.cost = r2(a * s0.g.paid / s0.g.amt); inE.home = home(); }
+          try { await saveCard({ ...from, ins: [...(from.ins || []), outE] }); await saveCard({ ...to, ins: [...(to.ins || []), inE] }); } catch (_) { return xErr(netMsg()); }
+          render(); openCard(to.id); toast(T("Moved") + " " + fmtF(a, from.ccy) + " → " + cardLabel(to));
         } });
     xh.input();
   }

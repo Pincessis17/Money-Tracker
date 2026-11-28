@@ -854,7 +854,8 @@ body.padsheet #alertOv .actions { display: none; }
 .setrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--tile); }
 .setrow > div { display: grid; }
 .bigbal { font: 800 30px/1.1 var(--font-display); margin: 2px 0 10px; }
-.xlist { display: grid; max-height: 46vh; overflow-y: auto; }
+.xlist { display: grid; max-height: 46vh; overflow-y: auto; min-height: min(46vh, max-content); }
+.xlist.cardlist { max-height: none; overflow: visible; }
 .xrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; width: 100%; }
 .xrow:first-child { border-top: 0; }
 .xrow > span { display: grid; min-width: 0; }

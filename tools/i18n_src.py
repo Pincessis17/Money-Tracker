@@ -918,6 +918,15 @@ T = {
 'Card': ('Carte', 'Kart'),
 'In it': ('Dedans', 'Ladan'),
 'Vs what you paid': ('Par rapport au prix payé', 'Konpare ar seki ou finn peye'),
+'moved to': ('déplacé vers', 'deplase ver'),
+'moved from': ('déplacé depuis', 'deplase depi'),
+'a deleted card': ('une carte supprimée', 'enn kart ki finn efase'),
+'How much are you moving?': ('Combien déplacez-vous ?', 'Komie ou pe deplase?'),
+'How much arrived?': ('Combien est arrivé ?', 'Komie finn ariv?'),
+"The amount that arrived is filled in at today's market rate. Change it to what your bank actually gave you.": ("Le montant arrivé est calculé au taux du marché d'aujourd'hui. Remplacez-le par ce que votre banque vous a vraiment donné.", 'Montan ki finn ariv finn kalkile ar to marse azordi. Sanz li pou met seki ou labank finn vremem donn ou.'),
+'Pick the card to move it to.': ('Choisissez la carte où le déplacer.', 'Swazir kart kot pou deplas li.'),
+'Enter how much arrived.': ('Indiquez combien est arrivé.', 'Met komie finn ariv.'),
+'in it': ('dessus', 'ladan'),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

@@ -88,3 +88,50 @@ test("cards show on Home and in the PDF statement", async ({ page }) => {
   const buf = require("fs").readFileSync(await dl.path());
   expect(buf.slice(0, 5).toString()).toBe("%PDF-");
 });
+
+async function newCard(page, bank, name, ccy) {
+  await page.click("#addCard");
+  await page.fill("#xBank", bank); await page.fill("#xName", name); await page.selectOption("#xCcy", ccy);
+  await page.click('#xSheet button[type="submit"]');
+  await expect(page.locator("#xSheet .bcard")).toContainText(name);
+}
+
+test("move money between cards: the price paid moves with it; deleting one side deletes both", async ({ page }) => {
+  await openRates(page);
+  await newCard(page, "MCB", "Euro savings", "EUR");
+  await page.click('#xSheet [data-x="add"]');
+  await page.fill("#xAmt", "100"); await page.fill("#xCost", "5300");
+  await page.click('#xSheet button[type="submit"]');
+  await page.click('#xSheet [data-x="close"]');
+  await newCard(page, "SBM", "Travel", "EUR");
+  await page.click('#xSheet [data-x="close"]');
+  await newCard(page, "Absa", "Dollars", "USD");
+  await page.click('#xSheet [data-x="close"]');
+  // Same currency
+  await page.locator("#cardsList .bcard", { hasText: "Euro savings" }).click();
+  await page.click('#xSheet [data-x="move"]');
+  await page.locator('#xSheet [data-g="to"]', { hasText: "Travel" }).click();
+  await expect(page.locator("#xGotF")).toBeHidden();
+  await page.fill("#xAmt", "40");
+  await page.click('#xSheet button[type="submit"]');
+  await expect(page.locator("#xSheet .bcard")).toContainText("Travel");
+  await expect(page.locator("#xSheet .cardin1")).toContainText("€40.00");
+  await expect(page.locator("#xSheet .cardsum")).toContainText("Rs 2,120");
+  await expect(page.locator("#xSheet .xlist")).toContainText("moved from MCB · Euro savings");
+  // Another currency: the amount that arrives is filled in, and can be changed
+  await page.click('#xSheet [data-x="move"]');
+  await page.locator('#xSheet [data-g="to"]', { hasText: "Dollars" }).click();
+  await page.fill("#xAmt", "10");
+  await expect(page.locator("#xGotF")).toBeVisible();
+  expect(Number(await page.inputValue("#xGot"))).toBeGreaterThan(10);
+  await page.fill("#xGot", "11");
+  await page.click('#xSheet button[type="submit"]');
+  await expect(page.locator("#xSheet .cardin1")).toContainText("$11.00");
+  // Delete the dollar side: the euros come back on Travel
+  await page.locator('#xSheet [data-x="entry"]').first().click();
+  await page.click('#xSheet [data-x="del"]'); await page.click('#xSheet [data-x="del"]');
+  await expect(page.locator("#xSheet .cardin1")).toContainText("$0.00");
+  await page.click('#xSheet [data-x="close"]');
+  await page.locator("#cardsList .bcard", { hasText: "Travel" }).click();
+  await expect(page.locator("#xSheet .cardin1")).toContainText("€40.00");
+});

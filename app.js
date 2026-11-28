@@ -1388,7 +1388,7 @@
     for (const g of st.goals) rows.push(["Savings goal", g.by || "", "Goal", "", (g.emoji || "") + " " + g.name, g.target, H, "", "", "", "saved " + goalSaved(g)]);
     for (const d of st.debts) rows.push(["Lent & borrowed", d.date, d.dir === "lent" ? "Lent" : "Borrowed", "", d.who + (d.note ? " · " + d.note : ""), d.amount, H, an(d.acct), "", "", d.done_at ? "paid back" : "still owed " + debtLeft(d)]);
     for (const r of reps()) rows.push(["Repeating", r.start, r.every === "week" ? "Every week" : "Every month", r.category, r.note, (r.type === "income" ? 1 : -1) * r.amount, H, "", "", "", ""]);
-    for (const h of st.holds) rows.push(["Foreign money", h.date, "Exchange", "", h.note, h.amount, h.ccy, "", "", "", "cost " + h.cost_mur + " MUR"]);
+    for (const cd of st.cards || []) for (const x of cd.ins || []) rows.push(["Card", x.date, x.amount < 0 ? "Taken out" : "Added", "", ((cd.bank || "") + " · " + (cd.name || "")).replace(/^ · /, "") + (x.note ? " · " + x.note : ""), x.amount, cd.ccy, "", "", "", x.cost ? "paid " + x.cost + " " + (x.home || "MUR") : ""]);
     for (const a of accts()) rows.push(["Account", "", "Account", "", a.icon + " " + a.name, acctBalance(a.id), H, a.name, "", "", "started at " + (a.start || 0)]);
     return "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
   }

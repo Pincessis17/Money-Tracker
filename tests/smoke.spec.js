@@ -19,6 +19,19 @@ test("an older account with unencrypted data gets encrypted on first load", asyn
   await expect.poll(async () => (await db(page)).transactions.every(t => /^v1\./.test(t.enc || ""))).toBe(true);
 });
 
+test("the long old category list becomes six, keeping what was used or added", async ({ page }) => {
+  await signedInFresh(page, { seed: "demo" });
+  await page.locator('[data-q="addOut"]').first().click();
+  const names = () => page.locator("#chips [data-c]").evaluateAll(els => els.map(e => e.dataset.c));
+  await expect.poll(names).toEqual(["Groceries", "Transport", "Bills & phone", "Savings", "Rent & housing", "Health", "Pets", "Other"]);
+});
+
+test("a new account starts with six categories", async ({ page }) => {
+  await signedInFresh(page);
+  await page.locator('[data-q="addOut"]').first().click();
+  await expect(page.locator("#chips [data-c]")).toHaveCount(6);
+});
+
 test("welcome back shows after 30 minutes away", async ({ page }) => {
   await signedInFresh(page);
   // the phone was put away 31 minutes ago, and now it's opened again

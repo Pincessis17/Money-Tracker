@@ -15,7 +15,8 @@
   const PALETTE = ["#C4677A","#3F7E5C","#4C7BF4","#A8702E","#7E5A9E","#2C8A92","#B5487A","#5E7A24","#8A5A3C","#4A6378","#C0602A","#3D9970","#8E5BB0"];
   const DEFAULTS = {
     currency: "Rs",
-    expenseCats: ["Groceries","Eating out","Transport","Rent & housing","Bills & phone","School & books","Health","Personal care","Clothes","Fun & going out","Business","Family & gifts","Other"],
+    expenseCats: ["Groceries","Transport","Bills & phone","Savings","Rent & housing","Other"],
+    catsV: 1,
     incomeCats: ["Job / salary","Allowance","Freelance","Business","Gift","Other"],
     budgets: {},
     name: "", theme: "emerald", avatar: "girl", skin: "brown", home: "MUR"
@@ -650,7 +651,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "", cardsV: d.cardsV || 0 };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "", cardsV: d.cardsV || 0, catsV: d.catsV || 0 };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -677,11 +678,26 @@
     if (wantRecap) { wantRecap = false; openRecap(shiftMonth(ym(new Date()), -1)); } else if (!offline) maybeRecap();
     if (!offline) updatePushJobs();
     if (!offline) migrateCards();
+    if (!offline) trimCats();
+  }
+  // Once: the long list of starting categories became six. Keep every category someone has used or added themselves.
+  const OLD_CATS = ["Groceries","Eating out","Transport","Rent & housing","Bills & phone","School & books","Health","Personal care","Clothes","Fun & going out","Business","Family & gifts","Other"];
+  async function trimCats() {
+    if (st.settings.catsV || !st.key || !st.hasSettingsRow) return;
+    const used = new Set([...st.txs.filter(t => t.type !== "income").map(t => t.category), ...st.plans.map(p => p.category), ...Object.keys(st.settings.budgets || {}), ...(st.settings.recurring || []).filter(r => r.type !== "income").map(r => r.category)]);
+    const old = st.settings.expenseCats || [];
+    const next = [...DEFAULTS.expenseCats];
+    for (const c of old) if (!next.includes(c) && (used.has(c) || !OLD_CATS.includes(c))) next.push(c);
+    // "Other" stays last.
+    const list = [...next.filter(c => c !== "Other"), "Other"];
+    st.settings.catsV = 1;
+    if (list.join("|") !== old.join("|")) st.settings.expenseCats = list;
+    try { await saveSettings(); render(); } catch (_) {}
   }
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "", cardsV: st.settings.cardsV || 0 });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "", cardsV: st.settings.cardsV || 0, catsV: st.settings.catsV || 0 });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());

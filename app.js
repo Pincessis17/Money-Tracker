@@ -1108,6 +1108,146 @@
   }
 
   function updatePushJobs() {} // filled in by bill reminders
+
+  /* ---------- app lock (this phone only) ---------- */
+  // The PIN never leaves the phone: only a slow hash of it is kept, next to the person's id.
+  const LOCK_KEY = "mm-lock";
+  const lockCfg = () => { try { const c = JSON.parse(localStorage.getItem(LOCK_KEY) || "null"); return c && st.user && c.uid === st.user.id ? c : (c && !st.user ? c : null); } catch (_) { return null; } };
+  const saveLock = c => { try { if (c) localStorage.setItem(LOCK_KEY, JSON.stringify(c)); else localStorage.removeItem(LOCK_KEY); } catch (_) {} };
+  async function pinHash(pin, salt) {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 150000, hash: "SHA-256" }, k, 256);
+    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+  }
+  const b64e = buf => btoa(String.fromCharCode(...new Uint8Array(buf))), b64d = s2 => Uint8Array.from(atob(s2), c => c.charCodeAt(0));
+  const bioAvailable = async () => { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (_) { return false; } };
+  let lk = { mode: null, pin: "", first: "", fails: 0, until: 0, done: null };
+  function showLock(mode, done) {
+    lk = { mode, pin: "", first: "", fails: lk.fails || 0, until: lk.until || 0, done };
+    let p = null; try { p = JSON.parse(localStorage.getItem("mm-pic") || "null"); } catch (_) {}
+    const k = knownUser(), a = k.avatar.split("|");
+    showPic($("lkPic"), p && p.src ? p : { src: avatarSrc(a[0], a[1]), img: false });
+    $("lkName").textContent = mode === "unlock" ? (k.name ? T("Hi") + " " + k.name : "My Money") : T("App lock");
+    $("lkMsg").textContent = mode === "unlock" ? T("Enter your PIN") : T("Choose a 4-digit PIN");
+    $("lkCancel").classList.toggle("hidden", mode === "unlock");
+    $("lkForgot").classList.toggle("hidden", mode !== "unlock");
+    const c = lockCfg(); $("lkBio").classList.toggle("hidden", !(mode === "unlock" && c && c.bio));
+    dots(); $("lockView").classList.remove("hidden"); document.body.classList.add("applocked");
+  }
+  function hideLock() { $("lockView").classList.add("hidden"); document.body.classList.remove("applocked"); lk.mode = null; }
+  function dots(shake) { $("lkDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("f", i < lk.pin.length)); if (shake) { $("lkDots").classList.remove("shake"); void $("lkDots").offsetWidth; $("lkDots").classList.add("shake"); } }
+  $("lkPad").addEventListener("click", async e => {
+    const b = e.target.closest("[data-p]"); if (!b || !lk.mode) return;
+    if (Date.now() < lk.until) { $("lkMsg").textContent = T("Too many tries. Wait a moment."); return; }
+    if (b.dataset.p === "del") { lk.pin = lk.pin.slice(0, -1); return dots(); }
+    if (lk.pin.length >= 4) return;
+    lk.pin += b.dataset.p; dots();
+    if (lk.pin.length < 4) return;
+    const pin = lk.pin;
+    if (lk.mode === "set") { lk.first = pin; lk.pin = ""; lk.mode = "confirm"; $("lkMsg").textContent = T("Type it again"); return setTimeout(dots, 150); }
+    if (lk.mode === "confirm") {
+      if (pin !== lk.first) { lk.pin = ""; lk.mode = "set"; $("lkMsg").textContent = T("They didn't match. Choose a 4-digit PIN"); return dots(true); }
+      const salt = b64e(crypto.getRandomValues(new Uint8Array(16)));
+      saveLock({ uid: st.user.id, salt, hash: await pinHash(pin, salt), after: 60, bio: null });
+      hideLock(); toast(T("App lock is on")); if (lk.done) lk.done(true); return;
+    }
+    const c = lockCfg();
+    if (c && await pinHash(pin, c.salt) === c.hash) { lk.fails = 0; hideLock(); markSeen(); if (lk.done) lk.done(true); return; }
+    lk.fails++; lk.pin = ""; dots(true);
+    if (lk.fails >= 5) { lk.until = Date.now() + 30000; lk.fails = 0; $("lkMsg").textContent = T("Too many tries. Wait 30 seconds."); }
+    else $("lkMsg").textContent = T("Wrong PIN. Try again.");
+  });
+  $("lkCancel").addEventListener("click", () => { const d = lk.done; hideLock(); if (d) d(false); });
+  $("lkForgot").addEventListener("click", async () => { saveLock(null); hideLock(); try { await Vault.forget(); } catch (_) {} await sb.auth.signOut(); });
+  $("lkBio").addEventListener("click", async () => {
+    const c = lockCfg(); if (!c || !c.bio) return;
+    try {
+      await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id: b64d(c.bio) }], userVerification: "required", timeout: 60000 } });
+      hideLock(); markSeen(); if (lk.done) lk.done(true);
+    } catch (_) { $("lkMsg").textContent = T("That didn't work. Use your PIN."); }
+  });
+  async function addBio() {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "My Money", id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "my-money", displayName: "My Money" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000 } });
+    return b64e(cred.rawId);
+  }
+  // Lock when the app opens, or when coming back after the chosen time away.
+  let awaySince = 0;
+  function lockIfNeeded(fromBoot) {
+    const c = lockCfg(); if (!c || !st.user || lk.mode) return;
+    if (fromBoot || Date.now() - awaySince >= (c.after || 0) * 1000) showLock("unlock");
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") awaySince = Date.now(); else if (awaySince) lockIfNeeded(false); });
+  async function renderSecurity() {
+    const c = lockCfg();
+    $("lockOn").checked = !!c; $("lockAfterRow").classList.toggle("hidden", !c);
+    $("bioRow").classList.toggle("hidden", !c || !(await bioAvailable()));
+    $("bioOn").checked = !!(c && c.bio);
+    if (c) $("lockAfter").value = String(c.after || 0);
+    $("hideAmts").checked = localStorage.getItem("mm-hide") === "1";
+  }
+  $("lockOn").addEventListener("change", () => {
+    if ($("lockOn").checked) showLock("set", ok => { if (!ok) $("lockOn").checked = false; renderSecurity(); });
+    else { saveLock(null); renderSecurity(); toast(T("App lock is off")); }
+  });
+  $("lockAfter").addEventListener("change", () => { const c = lockCfg(); if (c) { c.after = Number($("lockAfter").value); saveLock(c); } });
+  $("bioOn").addEventListener("change", async () => {
+    const c = lockCfg(); if (!c) return;
+    if ($("bioOn").checked) { try { c.bio = await addBio(); saveLock(c); toast(T("Fingerprint or face unlock is on")); } catch (_) { $("bioOn").checked = false; toast(T("Couldn't set that up on this phone.")); } }
+    else { c.bio = null; saveLock(c); }
+  });
+  // Hide amounts on Home until tapped.
+  function applyHide() { document.body.classList.toggle("hideamts", localStorage.getItem("mm-hide") === "1"); }
+  $("hideAmts").addEventListener("change", () => { try { localStorage.setItem("mm-hide", $("hideAmts").checked ? "1" : "0"); } catch (_) {} applyHide(); });
+  document.addEventListener("click", e => { if (document.body.classList.contains("hideamts") && e.target.closest("#view-home .hero, #acctStrip, #view-home .io")) { document.body.classList.add("peek"); clearTimeout(applyHide._t); applyHide._t = setTimeout(() => document.body.classList.remove("peek"), 8000); } }, true);
+  applyHide();
+
+  /* ---------- your data: download everything, delete the account ---------- */
+  function csvCell(v) { const s2 = v == null ? "" : String(v); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }
+  function buildCsv() {
+    const H = home(), rows = [["Record", "Date", "Type", "Category", "Description", "Amount", "Currency", "Account", "Original amount", "Original currency", "Details"]];
+    const an = id => (acctOf(id) || {}).name || "";
+    for (const t of [...st.txs].sort((a, b) => (a.date || "").localeCompare(b.date || ""))) rows.push(["Entry", t.date, t.type === "income" ? "Money in" : "Expense", t.category, t.note, (t.type === "income" ? 1 : -1) * t.amount, H, an(t.acct), t.orig ? t.orig.amount : "", t.orig ? t.orig.ccy : "", t.rep ? "repeating" : ""]);
+    for (const m of st.moves) rows.push(["Money move", m.date, "Move", "", m.note, m.amount, H, an(m.from) + " → " + an(m.to), "", "", ""]);
+    for (const x of st.plans) rows.push(["Set aside", x.due_date || x.start_date || "", isPeriod(x) ? "Limit" : "Plan", x.category, x.title, x.amount, H, "", "", "", x.done ? "paid" : ""]);
+    for (const g of st.goals) rows.push(["Savings goal", g.by || "", "Goal", "", (g.emoji || "") + " " + g.name, g.target, H, "", "", "", "saved " + goalSaved(g)]);
+    for (const d of st.debts) rows.push(["Lent & borrowed", d.date, d.dir === "lent" ? "Lent" : "Borrowed", "", d.who + (d.note ? " · " + d.note : ""), d.amount, H, an(d.acct), "", "", d.done_at ? "paid back" : "still owed " + debtLeft(d)]);
+    for (const r of reps()) rows.push(["Repeating", r.start, r.every === "week" ? "Every week" : "Every month", r.category, r.note, (r.type === "income" ? 1 : -1) * r.amount, H, "", "", "", ""]);
+    for (const h of st.holds) rows.push(["Foreign money", h.date, "Exchange", "", h.note, h.amount, h.ccy, "", "", "", "cost " + h.cost_mur + " MUR"]);
+    for (const a of accts()) rows.push(["Account", "", "Account", "", a.icon + " " + a.name, acctBalance(a.id), H, a.name, "", "", "started at " + (a.start || 0)]);
+    return "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+  }
+  async function shareOrDownload(blob, name) {
+    const file = new File([blob], name, { type: blob.type });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  async function downloadData() { await shareOrDownload(new Blob([buildCsv()], { type: "text/csv;charset=utf-8" }), "my-money-data-" + today() + ".csv"); }
+  $("dlData").addEventListener("click", () => downloadData().catch(() => toast(T("Couldn't make the file. Try again."))));
+  $("delAcct").addEventListener("click", () => {
+    $("setOv").classList.remove("open");
+    openX('<h2 id="xTitle">' + esc(T("Delete your account?")) + '</h2><div class="warnbox">' + esc(T("This deletes your account and every entry, plan, goal, receipt photo and setting. It can't be undone, and nobody can bring it back.")) + '</div>' +
+      '<div class="actions"><button type="button" class="btn" data-x="dl">⬇️ ' + esc(T("Download my data first")) + '</button></div>' +
+      '<div class="field"><label for="xDel">' + esc(T("Type DELETE to confirm")) + '</label><input id="xDel" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><div class="err"></div>' +
+      '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Keep my account")) + '</button><button type="submit" class="btn danger" id="xDelGo">' + esc(T("Delete forever")) + '</button></div></div>',
+      { dl: () => downloadData().catch(() => {}),
+        submit: async () => {
+          if ($("xDel").value.trim().toUpperCase() !== "DELETE") return xErr(T("Type DELETE in capitals to confirm."));
+          $("xDelGo").disabled = true; xErr("");
+          try {
+            const { data, error } = await sb.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
+            if (error || !data || !data.deleted) throw error || new Error("not deleted");
+            const sub = await mySub().catch(() => null); if (sub) await sub.unsubscribe().catch(() => {});
+            await Vault.forget().catch(() => {}); saveLock(null);
+            try { Object.keys(localStorage).filter(k => /^(mm-|sb-)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
+            closeX(); await sb.auth.signOut().catch(() => {}); location.reload();
+          } catch (_) { $("xDelGo").disabled = false; xErr(T("Couldn't delete right now. Check your connection and try again.")); }
+        } });
+  });
   /* ---------- gentle setup cards on Home (instead of forcing setup at sign-up) ---------- */
   let rcodeShown = false;
   function renderSetupCards() {
@@ -2874,7 +3014,7 @@
 
   /* ---------- settings ---------- */
   function renderSettings() {
-    renderReminder();
+    renderReminder(); renderSecurity();
     const pwAcct = !!(st.vault && st.vault.pass && st.vault.pass.src === "password");
     $("openCp").classList.toggle("hidden", pwAcct);
     $("openRc").classList.toggle("hidden", !st.settings.rcode);
@@ -3294,4 +3434,5 @@
   });
   window.addEventListener("pagehide", markSeen);
   if (dueWelcome()) welcomeBack(); else markSeen();
+  if (storedUser()) { const c = (() => { try { return JSON.parse(localStorage.getItem("mm-lock") || "null"); } catch (_) { return null; } })(); if (c && c.uid === storedUser().id) showLock("unlock"); }
 })();

@@ -65,6 +65,6 @@
     },
     from: q,
     storage: { from() { return { upload: async (p, b) => { files[p] = b; return {}; }, download: async p => ({ data: files[p] }), remove: async () => ({}), createSignedUrl: async () => ({ data: { signedUrl: "" } }) }; } },
-    functions: { invoke: async n => n === "push" ? { data: { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } } : { data: {} } }
+    functions: { invoke: async n => n === "delete-account" ? (localStorage.removeItem("mockdb"), localStorage.removeItem("mocksession"), { data: { deleted: true } }) : n === "push" ? { data: { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } } : { data: {} } }
   }; } };
 })();

@@ -857,3 +857,34 @@ body.padsheet #alertOv .actions { display: none; }
 .ring { width: 52px; height: 52px; }
 .bar { height: 8px; border-radius: 8px; background: var(--tile); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 8px; }
+
+/* ---------- settings groups ---------- */
+.setgrp { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--tile); }
+.setgrp .shlbl { margin: 0 0 2px; }
+.setsel { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; padding: 4px 0; }
+.setsel select { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 10px; font-size: 15px; }
+.setlink { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; text-align: left; background: none; border: 0; padding: 9px 0; color: inherit; border-top: 1px solid var(--line); }
+.setlink:first-of-type { border-top: 0; }
+.setlink > span:last-child { display: grid; }
+.setlink.danger b { color: var(--bad); }
+.warnbox { background: var(--bad-soft); color: var(--bad); border-radius: 14px; padding: 10px 12px; font-size: 13.5px; }
+/* ---------- app lock ---------- */
+.lockv { position: fixed; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); color: #fff; background: radial-gradient(120% 80% at 50% 20%, var(--wb-s1) 0%, var(--wb-s2) 55%, var(--wb-s3) 100%); }
+.lkav { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; background: var(--wb-avbg); border: 3px solid rgba(255,255,255,.5); }
+.lockv h2 { color: #fff; margin-top: 6px; }
+.lkmsg { color: var(--wb-when); font-size: 14px; min-height: 20px; text-align: center; }
+.pdots { display: flex; gap: 16px; margin: 14px 0 18px; }
+.pdots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--wb-when); }
+.pdots i.f { background: #fff; border-color: #fff; }
+.pdots.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.lkpad { display: grid; grid-template-columns: repeat(3, 70px); gap: 14px 24px; }
+.lkpad button { width: 70px; height: 70px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; font: 600 26px/1 var(--font-body); }
+.lkpad button:active { background: rgba(255,255,255,.28); }
+.lkpad button.ghost { background: none; font-size: 22px; }
+.lklink { background: none; border: 0; color: var(--wb-when); font-weight: 600; font-size: 14px; margin-top: 10px; }
+.lklink.small { font-size: 12.5px; font-weight: 500; max-width: 280px; text-align: center; }
+body.applocked .app, body.applocked .tabbar { visibility: hidden; }
+/* hide amounts on Home */
+body.hideamts:not(.peek) #freeAmt, body.hideamts:not(.peek) #acctStrip b, body.hideamts:not(.peek) .io .num, body.hideamts:not(.peek) #kIn, body.hideamts:not(.peek) #kOut { filter: blur(9px); }
+#xDelGo { background: var(--bad); color: #fff; }

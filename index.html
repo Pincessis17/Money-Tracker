@@ -478,6 +478,18 @@
       </div>
       <div class="sub" id="rNote"></div>
     </div>
+    <div class="setgrp" id="secGrp">
+      <div class="shlbl">Security</div>
+      <label class="check"><input type="checkbox" id="lockOn"> Lock My Money with a PIN</label>
+      <label class="check hidden" id="bioRow"><input type="checkbox" id="bioOn"> Also unlock with fingerprint or face</label>
+      <div class="setsel hidden" id="lockAfterRow"><label for="lockAfter" class="sub">Lock after</label><select id="lockAfter"><option value="0">Right away</option><option value="60">1 minute away</option><option value="300">5 minutes away</option></select></div>
+      <label class="check"><input type="checkbox" id="hideAmts"> Hide amounts on Home (tap to show)</label>
+    </div>
+    <div class="setgrp">
+      <div class="shlbl">Your data</div>
+      <button type="button" class="setlink" id="dlData"><span>⬇️</span><span><b>Download all my data</b><span class="sub">A spreadsheet (.csv) of every entry, plan, goal and more</span></span></button>
+      <button type="button" class="setlink danger" id="delAcct"><span>🗑</span><span><b>Delete my account</b><span class="sub">Removes everything, for good</span></span></button>
+    </div>
     <div class="privacy">
       <div><b>Encrypted</b><span class="sub" id="sPrivSub">Your records are locked on your phone before they're saved. Only your passphrase or recovery code can open them.</span></div>
       <button type="button" class="pillbtn" id="openCp">Change passphrase</button>
@@ -718,6 +730,20 @@
 
 <div class="toast" id="toast" role="status"></div>
 
+<div class="lockv hidden" id="lockView" role="dialog" aria-modal="true" aria-labelledby="lkName">
+  <img id="lkPic" class="lkav" src="icons/avatars/girl-brown.png" alt="">
+  <h2 id="lkName">My Money</h2>
+  <p class="lkmsg" id="lkMsg">Enter your PIN</p>
+  <div class="pdots" id="lkDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="lkpad" id="lkPad">
+    <button type="button" data-p="1">1</button><button type="button" data-p="2">2</button><button type="button" data-p="3">3</button>
+    <button type="button" data-p="4">4</button><button type="button" data-p="5">5</button><button type="button" data-p="6">6</button>
+    <button type="button" data-p="7">7</button><button type="button" data-p="8">8</button><button type="button" data-p="9">9</button>
+    <button type="button" class="ghost" id="lkCancel" aria-label="Cancel">✕</button><button type="button" data-p="0">0</button><button type="button" class="ghost" data-p="del" aria-label="Delete">⌫</button>
+  </div>
+  <button type="button" class="lklink" id="lkBio">☝️ Use fingerprint or face</button>
+  <button type="button" class="lklink small" id="lkForgot">Forgot your PIN? Log out and log in with your password</button>
+</div>
 <div id="wback" class="wback hidden" aria-hidden="true">
   <div class="wbglow"></div>
   <div class="wbav"><svg viewBox="0 0 124 124"><defs><linearGradient id="wbRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--wb-r1)"/><stop offset="1" style="stop-color:var(--wb-r2)"/></linearGradient></defs><circle cx="62" cy="62" r="60"/></svg><img id="wbPic" src="icons/avatars/girl-brown.png" alt=""></div>

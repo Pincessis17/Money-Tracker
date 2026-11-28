@@ -1001,3 +1001,14 @@ button.bcard { cursor: pointer; transition: transform .15s; } button.bcard:activ
 .chips.swatches { gap: 10px; }
 .chip.swatch { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; border: 3px solid transparent; background: radial-gradient(circle at 60% 40%, var(--c2), var(--c1) 70%); }
 .chip.swatch[aria-pressed="true"] { border-color: var(--ink); background: radial-gradient(circle at 60% 40%, var(--c2), var(--c1) 70%); }
+
+/* Category icons: picture tiles where there is one, a tinted line icon otherwise */
+.cimg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tx .ic:has(.cimg), .cic:has(.cimg) { background: #fff !important; padding: 0; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.cic:has(.cimg) { overflow: hidden; }
+.catdot { width: 24px; height: 24px; flex: none; border-radius: 8px; display: inline-grid; place-items: center; overflow: hidden; }
+.catdot svg { width: 15px; height: 15px; }
+.catdot.pic { background: #fff !important; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.chip .catdot { margin: -3px 2px -3px -6px; }
+.catrow .name .catdot { width: 28px; height: 28px; border-radius: 9px; }
+.catedit .catdot { margin-right: 8px; vertical-align: middle; }

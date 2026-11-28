@@ -757,9 +757,18 @@
     "Freelance": '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>',
     "Other": '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'
   };
+  // Picture icons for some categories, also matched by name for categories people add themselves.
+  const CAT_IMG = [[/grocer|supermarket|market/i, "groceries"], [/bill|phone|electric|water|internet|utilit|wifi/i, "bills"], [/rent|housing|house|home/i, "rent"],
+    [/saving/i, "savings"], [/health|medic|doctor|pharm|hospital|gym|fitness/i, "health"], [/subscri|netflix|spotify|stream/i, "subscriptions"], [/^other|misc/i, "other"]];
+  function catImg(cat) { const c = String(cat || ""); const m = CAT_IMG.find(([re]) => re.test(c)); return m ? "icons/cats/" + m[1] + ".webp" : null; }
   function catIcon(cat) {
+    const img = catImg(cat); if (img) return '<img class="cimg" src="' + img + '" alt="" aria-hidden="true" loading="lazy" decoding="async">';
     const p = CAT_ICON[cat];
     return p ? '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>' : esc((cat || "?").slice(0, 2));
+  }
+  function catDot(c, type) {
+    const col = catColor(c || "Other", type || "expense");
+    return '<span class="catdot' + (catImg(c) ? " pic" : "") + '" style="color:' + col + ';background:color-mix(in srgb, ' + col + ' 16%, var(--surface))">' + catIcon(c) + '</span>';
   }
   function txRow(t) {
     const inc = t.type === "income", col = catColor(t.category || "Other", t.type);
@@ -1608,7 +1617,7 @@
     const max = rows[0][1];
     $("cats").innerHTML = rows.map(([c, v]) => {
       const col = catColor(c, "expense");
-      return '<div class="catrow"><div class="name"><span class="dot" style="background:' + col + '"></span><span title="' + esc(c) + '">' + esc(c) + '</span></div>' +
+      return '<div class="catrow"><div class="name">' + catDot(c, "expense") + '<span title="' + esc(c) + '">' + esc(c) + '</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(2, v / max * 100) + '%;background:' + col + '"></i></div>' +
         '<div class="amt num">' + esc(money(v)) + '<span class="pct">' + Math.round(v / total * 100) + '%</span></div></div>';
     }).join("");
@@ -2619,7 +2628,7 @@
     const perDay = !ended && !upcoming && r.left > 0 && r.daysLeft > 1 ? ' · about ' + esc(money(r.left / r.daysLeft)) + '/day for ' + r.daysLeft + ' days' : "";
     const sub = upcoming ? "Starts " + esc(new Date(r.start + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })) : ended ? "Ended · " + esc(money(r.spent)) + " of " + esc(money(r.limit)) + " used" : esc(money(r.spent)) + " of " + esc(money(r.limit)) + " used" + perDay;
     return '<button type="button" class="budget' + (ended ? " ended" : "") + '" ' + (link ? 'data-go="plans"' : 'data-l="' + esc(r.key) + '"') + '>' +
-      '<div class="bt"><span class="name"><span class="dot" style="background:' + catColor(r.cat, "expense") + '"></span><span>' + esc(r.name) + '<span class="lwhen">' + esc(r.when) + '</span></span></span><span class="st">' + status + '</span></div>' +
+      '<div class="bt"><span class="name">' + catDot(r.cat, "expense") + '<span>' + esc(r.name) + '<span class="lwhen">' + esc(r.when) + '</span></span></span><span class="st">' + status + '</span></div>' +
       (upcoming ? "" : '<div class="bar"><i style="width:' + Math.min(100, Math.max(r.spent > 0 ? 2 : 0, r.pct * 100)) + '%;background:' + (ended ? "var(--muted)" : col) + '"></i></div>') +
       '<div class="bs num">' + sub + '</div></button>';
   }
@@ -2636,7 +2645,7 @@
   const be = { cat: null, existing: false, mode: "month", planId: null, origCat: null, origMode: null, weekLen: 7 };
   function renderBudgetChips() {
     const b = st.settings.budgets || {};
-    $("bChips").innerHTML = st.settings.expenseCats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === be.cat) + '"><span class="dot" style="background:' + catColor(c, "expense") + '"></span>' + esc(c) + (Number(b[c]) > 0 && c !== be.cat ? ' <span class="num" style="color:var(--muted);font-size:12px">' + esc(shortMoney(Number(b[c]))) + '</span>' : "") + '</button>').join("") +
+    $("bChips").innerHTML = st.settings.expenseCats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === be.cat) + '">' + catDot(c, "expense") + '' + esc(c) + (Number(b[c]) > 0 && c !== be.cat ? ' <span class="num" style="color:var(--muted);font-size:12px">' + esc(shortMoney(Number(b[c]))) + '</span>' : "") + '</button>').join("") +
       '<button type="button" class="chip add" data-new="1">+ New</button>';
   }
   function setLimitMode(m) {
@@ -2875,7 +2884,7 @@
   const le = { id: null, category: null };
   function renderListChips() {
     const list = st.settings.expenseCats, all = le.category && !list.includes(le.category) ? [...list, le.category] : list;
-    $("lChips").innerHTML = all.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === le.category) + '"><span class="dot" style="background:' + catColor(c, "expense") + '"></span>' + esc(c) + '</button>').join("") + '<button type="button" class="chip add" data-new="1">+ New</button>';
+    $("lChips").innerHTML = all.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === le.category) + '">' + catDot(c, "expense") + '' + esc(c) + '</button>').join("") + '<button type="button" class="chip add" data-new="1">+ New</button>';
   }
   function listHint() {
     const items = parseItems($("lItems").value), tot = items.reduce((a, i) => a + (i.price || 0), 0);
@@ -3003,7 +3012,7 @@
   function planRow(x, withTick) {
     if (isPeriod(x)) return periodRow(x);
     return '<div class="plan' + (x.done ? " done" : "") + '">' +
-      (withTick ? '<button type="button" class="tick" data-tick="' + esc(x.id) + '" aria-label="' + (x.done ? "Mark not paid: " : "Mark paid: ") + esc(x.title) + '">✓</button>' : '<span class="dot" style="background:' + catColor(x.category, "expense") + ';justify-self:center"></span>') +
+      (withTick ? '<button type="button" class="tick" data-tick="' + esc(x.id) + '" aria-label="' + (x.done ? "Mark not paid: " : "Mark paid: ") + esc(x.title) + '">✓</button>' : catDot(x.category, "expense")) +
       '<button type="button" class="body" data-plan="' + esc(x.id) + '"><div class="t1">' + esc(x.title) + '</div><div class="t2">' + esc(x.category) + (x.done ? " · paid" : dueText(x)) + '</div></button>' +
       '<span class="amt num">' + esc(money(x.amount)) + '</span>' + '<button type="button" class="iconb" data-pkill="' + esc(x.id) + '" aria-label="Delete plan ' + esc(x.title) + '">' + BIN + '</button>' + '</div>';
   }
@@ -3114,7 +3123,7 @@
   function renderPlanChips() {
     const list = st.settings.expenseCats;
     const all = pe.category && !list.includes(pe.category) ? [...list, pe.category] : list;
-    $("pChips").innerHTML = all.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === pe.category) + '"><span class="dot" style="background:' + catColor(c, "expense") + '"></span>' + esc(c) + '</button>').join("") +
+    $("pChips").innerHTML = all.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === pe.category) + '">' + catDot(c, "expense") + '' + esc(c) + '</button>').join("") +
       '<button type="button" class="chip add" data-new="1">+ New</button>';
   }
   // Add a spending category from any sheet; returns its saved name.
@@ -3296,7 +3305,7 @@
     const list = ed.type === "income" ? st.settings.incomeCats : st.settings.expenseCats;
     const all = ed.category && !list.includes(ed.category) ? [...list, ed.category] : list;
     $("chips").innerHTML = all.map(c =>
-      '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === ed.category) + '"><span class="dot" style="background:' + catColor(c, ed.type) + '"></span>' + esc(c) +
+      '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === ed.category) + '">' + catDot(c, ed.type) + '' + esc(c) +
       (c === ed.suggested && c !== ed.category ? '<span class="sugg">suggested</span>' : "") + '</button>').join("") +
       '<button type="button" class="chip add" id="chipAdd">+ New</button>';
     updateBudgetHint();
@@ -3479,7 +3488,7 @@
     $("sHome").value = home(); $("sHomeNote").classList.add("hidden");
     $("sName").value = st.settings.name || "";
     renderLookPickers();
-    const row = (c, key) => '<div class="catedit"><span><span class="dot" style="display:inline-block;margin-right:8px;background:' + catColor(c, key === "incomeCats" ? "income" : "expense") + '"></span>' + esc(c) + '</span><button type="button" data-k="' + key + '" data-c="' + esc(c) + '" aria-label="Remove ' + esc(c) + '">×</button></div>';
+    const row = (c, key) => '<div class="catedit"><span>' + catDot(c, key === "incomeCats" ? "income" : "expense") + '' + esc(c) + '</span><button type="button" data-k="' + key + '" data-c="' + esc(c) + '" aria-label="Remove ' + esc(c) + '">×</button></div>';
     $("sExp").innerHTML = st.settings.expenseCats.map(c => row(c, "expenseCats")).join("");
     $("sInc").innerHTML = st.settings.incomeCats.map(c => row(c, "incomeCats")).join("");
   }

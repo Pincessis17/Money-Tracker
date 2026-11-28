@@ -10,6 +10,11 @@
     transactions: [{ id: "11111111-1111-4111-8111-111111111111", type: "income", amount: 12000, category: "Job / salary", note: "Monthly pay", date: new Date().toISOString().slice(0, 8) + "01", created_at: "2026-11-01T10:00:00Z", receipt_path: null, enc: null }],
     settings: [{ user_id: "u1", currency: "Rs", expense_cats: ["Groceries", "Transport", "Other"], income_cats: ["Job / salary", "Other"], budgets: { Transport: 1000 }, display_name: "Princess", theme: "blush", avatar: "girl", skin: "brown", enc: null }],
     plans: [], fx_holdings: [], fx_tracker: [], vault: [], lists: [], push_subs: [], fx_rates: RATES
+  } : localStorage.getItem("mock-seed") === "fxold" ? {
+    // An account from before cards: one tracker entry and one recorded exchange, unencrypted.
+    transactions: [], settings: [], plans: [], vault: [], lists: [], push_subs: [], fx_rates: RATES,
+    fx_tracker: [{ id: "22222222-2222-4222-8222-222222222222", ccy: "EUR", amount: 200, date: "2026-11-02", note: "", created_at: "2026-11-02T10:00:00Z", enc: null }],
+    fx_holdings: [{ id: "33333333-3333-4333-8333-333333333333", ccy: "USD", amount: 100, cost_mur: 4800, date: "2026-11-05", note: "", created_at: "2026-11-05T10:00:00Z", enc: null }]
   } : { transactions: [], settings: [], plans: [], fx_holdings: [], fx_tracker: [], vault: [], lists: [], push_subs: [], fx_rates: RATES };
   const load = () => { try { return JSON.parse(localStorage.getItem("mockdb")) || seed(); } catch (e) { return seed(); } };
   const save = db => localStorage.setItem("mockdb", JSON.stringify(db));

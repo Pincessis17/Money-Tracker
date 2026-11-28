@@ -319,7 +319,7 @@
     st.user = u;
     document.body.classList.toggle("signedout", !u);
     if (u) { $("aPass").value = ""; hideCode(); showWelcome(false); $("resetForm").classList.add("hidden"); $("authForm").classList.remove("hidden"); try { localStorage.setItem("mm-has-account", "1"); } catch (_) {} startVault(); }
-    else { if ($("welcome").classList.contains("hidden") && (!signUpMode || _evt === "SIGNED_OUT")) { setAuthMode(false); hideCode(); } st.key = null; st.vault = null; st.lists = []; loginPass = null; syncPw = null; localFor = null; outbox = []; cache = null; document.body.classList.remove("locked"); st.track = []; st.holds = []; st.txs = []; st.plans = []; st.moves = []; st.debts = []; st.goals = []; st.settings = clone(DEFAULTS); }
+    else { if ($("welcome").classList.contains("hidden") && (!signUpMode || _evt === "SIGNED_OUT")) { setAuthMode(false); hideCode(); } st.key = null; st.vault = null; st.lists = []; loginPass = null; syncPw = null; localFor = null; outbox = []; cache = null; document.body.classList.remove("locked"); st.track = []; st.holds = []; st.txs = []; st.plans = []; st.moves = []; st.debts = []; st.goals = []; st.cards = []; st.settings = clone(DEFAULTS); }
   });
 
   function storedUser() {
@@ -629,6 +629,7 @@
     st.moves = LS.filter(x => x.kind === "move").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     st.debts = LS.filter(x => x.kind === "debt").sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
     st.goals = LS.filter(x => x.kind === "goal").sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+    st.cards = LS.filter(x => x.kind === "fxcard").sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
     st.track = K.out.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created_at || "").localeCompare(b.created_at || ""));
     let legacySettings = false;
     if (set.data) {
@@ -639,7 +640,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "" };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "", cardsV: d.cardsV || 0 };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -665,11 +666,12 @@
     if (wantRates) { wantRates = false; showTab(wantRates0); }
     if (wantRecap) { wantRecap = false; openRecap(shiftMonth(ym(new Date()), -1)); } else if (!offline) maybeRecap();
     if (!offline) updatePushJobs();
+    if (!offline) migrateCards();
   }
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "" });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "", cardsV: st.settings.cardsV || 0 });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());
@@ -941,6 +943,8 @@
   function closeX() { $("xOv").classList.remove("open"); xh = {}; }
   $("xOv").addEventListener("click", e => { if (e.target === $("xOv")) return closeX(); const b = e.target.closest("[data-x]"); if (!b) return; e.preventDefault(); if (b.dataset.x === "close") return closeX(); if (xh[b.dataset.x]) xh[b.dataset.x](b); });
   $("xSheet").addEventListener("submit", e => { e.preventDefault(); if (xh.submit) xh.submit(); });
+  $("xSheet").addEventListener("input", e => { if (xh.input) xh.input(e.target); });
+  $("xSheet").addEventListener("change", e => { if (xh.input) xh.input(e.target); });
   const xErr = m => { const el = $("xSheet").querySelector(".err"); if (el) el.textContent = m || ""; };
   const num = id => parseFloat(String(($(id) || {}).value || "").replace(/[^0-9.]/g, ""));
   const chipsHtml = (name, list, sel) => '<div class="chips" data-group="' + name + '">' + list.map(([v, l]) => '<button type="button" class="chip" data-x="pick" data-g="' + name + '" data-v="' + esc(v) + '" aria-pressed="' + (v === sel) + '">' + esc(l) + '</button>').join("") + '</div>';
@@ -1733,9 +1737,12 @@
   function fmtF(n, f) { const m = ccyMeta(f.ccy || f); return m.sym + (m.sym.length > 1 ? " " : "") + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function latest(f) { const s = series(f); return s.length ? s[s.length - 1] : null; }
   /* ---------- the Currencies tab ---------- */
-  const fxDp = v => v >= 100 ? 2 : v >= 1 ? 3 : 4;
+  const fxDp = v => v >= 1 ? 2 : 4;
   const hueOf = c => [...c].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  // "$1", "€1", "GH₵1": one unit written with its symbol.
+  const oneOf = c => { const m = ccyMeta(c); return m.sym + (m.sym.length > 1 && /[A-Za-z]$/.test(m.sym) ? " " : "") + "1"; };
   function cflag(c) {
+    if (c === "GHS") return '<span class="cflag ghflag" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 24 24"><path d="M12 3l2.6 6.2 6.7.5-5.1 4.4 1.6 6.5L12 17.1l-5.8 3.5 1.6-6.5-5.1-4.4 6.7-.5z"/></svg></span>';
     const m = ccyMeta(c), t = m.sym.length <= 3 ? m.sym : c.slice(0, 2);
     return '<span class="cflag" style="background:hsl(' + hueOf(c) + ' 45% 42%)" aria-hidden="true">' + esc(t) + '</span>';
   }
@@ -1822,7 +1829,7 @@
       $("fxSub").textContent = "";
       $("fxList").innerHTML = '<div class="empty">' + (miss ? "Exchange rates switch on once the rate API keys are added in Supabase." : st.fxTried ? "Couldn't get today's rates yet. They update every morning." : "Loading exchange rates…") + '</div>';
       $("fxWorth").innerHTML = "";
-      renderHolds(); renderTracker();
+      renderCards();
       return;
     }
     const newest = st.fx[st.fx.length - 1].day;
@@ -1830,19 +1837,17 @@
     const favs = st.settings.favCcy || [];
     let html = list.map(({ c, m, ser }) => {
       const last = ser[ser.length - 1], ch = changeSince(ser, 7) || changeSince(ser, 30);
-      let line;
-      if (H === "MUR" && isMcb(c)) { const r = mcbLast(c); line = 'You get <b class="num">' + r.buy.toFixed(2) + '</b> · pay <b class="num">' + r.sell.toFixed(2) + '</b>'; }
-      else line = '1 ' + c + ' = <b class="num">' + esc(fmtRate(last.mid, H)) + '</b>';
-      const pill = ch && Math.abs(ch.pct) >= 0.005 ? '<span class="pill ' + (ch.pct > 0 ? "bad" : "good") + '">' + (ch.pct > 0 ? "▲ " : "▼ ") + Math.abs(ch.pct).toFixed(1) + '%</span>' : "";
-      return '<button type="button" class="fxrow2" data-cd="' + c + '">' + cflag(c) +
-        '<span class="fxmid"><span class="fxn">' + esc(m.name) + (favs.includes(c) ? ' <span class="star">★</span>' : "") + '</span><span class="fxln">' + line + '</span></span>' +
-        '<span class="fxr">' + spark(ser.slice(-31)) + pill + '</span></button>';
+      const line = esc(oneOf(c)) + ' ≈ <b class="num">' + esc(fmtRate(last.mid, H)) + '</b>';
+      const pill = ch && Math.abs(ch.pct) >= 0.05 ? '<span class="pill ' + (ch.pct > 0 ? "bad" : "good") + '">' + (ch.pct > 0 ? "▲ " : "▼ ") + Math.abs(ch.pct).toFixed(1) + '%</span>' : '<span class="pill">0%</span>';
+      return '<button type="button" class="fxrow2" data-cd="' + c + '" style="--h:' + hueOf(c) + '">' + cflag(c) +
+        '<span class="fxmid"><span class="fxn"><b>' + esc(m.name) + '</b> <span class="fxcode">(' + c + ')</span>' + (favs.includes(c) ? ' <span class="star">★</span>' : "") + '</span><span class="fxln">' + line + '</span></span>' +
+        spark(ser.slice(-31)) + pill + '<span class="fxchev" aria-hidden="true">›</span></button>';
     }).join("");
     if (!list.length) html = '<div class="empty">Add the currencies you care about with “+ Add”.</div>';
-    html += '<div class="sub fxhint">▲ red: that currency got more expensive, so your ' + esc(hm.name) + ' buys less of it. ▼ green: it buys more. Tap one for its chart.</div>';
+    html += '<div class="fxtip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>' + esc(T(H === "MUR" ? "Tap a currency to see what you'd pay or get at the bank." : "Tap a currency to see its chart and what it's worth.")) + '</span></div>';
     $("fxList").innerHTML = html;
     $("fxWorth").innerHTML = net > 0 && list.length ? '<div class="fxworth">This month\'s left over <b class="num">' + esc(money(net)) + '</b> is worth about <b class="num">' + esc(list.slice(0, 4).map(({ c, ser }) => fmtF(net / ser[ser.length - 1].mid, c)).join(" · ")) + '</b></div>' : "";
-    renderHolds(); renderTracker();
+    renderCards();
   }
   $("fxList").addEventListener("click", e => { const b = e.target.closest("[data-cd]"); if (b) openDetail(b.dataset.cd); });
   $("addCcy").addEventListener("click", () => openCcy({}));
@@ -1896,8 +1901,19 @@
       : [{ col: "var(--accent)", label: "Market rate", pts: ser.map(r => ({ day: r.day, v: r.mid })) }];
     $("cdChart").innerHTML = bigChart(lines);
     $("cdLegend").innerHTML = lines.map(L => '<span><i style="background:' + L.col + '"></i>' + esc(T(L.label)) + '</span>').join("");
-    if (bank) { const r = mcbLast(c); $("cdExplain").innerHTML = '<div class="cdex"><b class="num">Rs ' + r.buy.toFixed(2) + '</b>' + esc(T("You give the bank")) + " " + c + " → " + esc(T("you get this for each.")) + '</div><div class="cdex"><b class="num">Rs ' + r.sell.toFixed(2) + '</b>' + esc(T("You get")) + " " + c + " " + esc(T("from the bank → you pay this for each.")) + '</div>'; }
-    else $("cdExplain").innerHTML = '<div class="cdex"><b class="num">' + esc(fmtRate(last.mid, H)) + '</b>' + esc(T("The market rate between banks. Banks and exchange shops add a margin on top, so expect a little less when you change money.")) + '</div>';
+    const one = oneOf(c), hundred = fmtF(100, c).replace(/\.00$/, ""), hs = n => fmtF(n, H).replace(/\.00$/, "");
+    const flow = (title, give, get, foot) => '<div class="cdflow"><div class="cdft">' + esc(title) + '</div><div class="cdfr"><span class="cdbox"><i>' + esc(T("You give")) + '</i><b class="num">' + esc(give) + '</b></span><span class="cdarr" aria-hidden="true">→</span><span class="cdbox get"><i>' + esc(T("You get")) + '</i><b class="num">' + esc(get) + '</b></span></div><div class="sub">' + esc(foot) + '</div></div>';
+    if (bank) {
+      const r = mcbLast(c);
+      $("cdExplain").innerHTML = '<div class="shlbl">' + esc(T("At the bank (MCB)")) + '</div>' +
+        flow(T("You have") + " " + c + " → " + T("you want") + " " + H, one, fmtF(r.buy, H), T("So") + " " + hundred + " " + T("gets you") + " " + hs(Math.round(r.buy * 100)) + ".") +
+        flow(T("You have") + " " + H + " → " + T("you want") + " " + c, fmtF(r.sell, H), one, T("So") + " " + hundred + " " + T("costs you") + " " + hs(Math.round(r.sell * 100)) + ".") +
+        '<p class="sub cdwhy">' + esc(T("Why two prices? The bank buys a little lower and sells a little higher. That gap is how it makes money.")) + ' (' + esc(fmtF(r.sell - r.buy, H)) + ' ' + esc(T("per")) + ' ' + c + ')</p>';
+    }
+    else $("cdExplain").innerHTML = flow(T("Market rate"), one, fmtRate(last.mid, H), T("So") + " " + hundred + " ≈ " + hs(Math.round(last.mid * 100)) + ". " + T("Banks and exchange shops add a margin, so expect a little less."));
+    $("cdSay").textContent = pct == null || Math.abs(pct) < 0.05 ? "" : pct < 0
+      ? m.name + " " + T("got cheaper. A good time to buy it, not so good to sell it.")
+      : m.name + " " + T("got more expensive. A good time to sell it, not so good to buy it.");
     const fav = (st.settings.favCcy || []).includes(c), mine = myCcys().includes(c);
     $("cdFav").textContent = !mine ? T("+ Add to your currencies") : fav ? "★ " + T("Favourite") : "☆ " + T("Favourite");
   }
@@ -2159,12 +2175,6 @@
     if (!e) setTimeout(() => $("trkAmt").focus(), 50);
   }
   function closeTrk() { $("trkOv").classList.remove("open"); }
-  $("addTrack").addEventListener("click", () => openTrk({ ccy: trkBalances().length ? undefined : "EUR" }));
-  $("trackList").addEventListener("click", e => {
-    const a = e.target.closest("[data-trkadd]"); if (a) return openTrk({ ccy: a.dataset.trkadd, dir: "in" });
-    const o = e.target.closest("[data-trkout]"); if (o) return openTrk({ ccy: o.dataset.trkout, dir: "out" });
-    const r = e.target.closest("[data-trk]"); if (r) { const en = st.track.find(x => x.id === r.dataset.trk); if (en) openTrk({ entry: en }); }
-  });
   $("trkCcy").addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (!b) return; tk.ccy = b.dataset.c; renderTrkChips(); });
   $("trkDir").addEventListener("click", e => { const b = e.target.closest("[data-d]"); if (!b) return; tk.dir = b.dataset.d; renderTrkChips(); });
   $("trkAmt").addEventListener("input", trkHint);
@@ -2261,8 +2271,6 @@
     if (!hd) setTimeout(() => $("hCost").focus(), 50);
   }
   function closeHold() { $("holdOv").classList.remove("open"); }
-  $("addHold").addEventListener("click", () => openHold(null));
-  $("holdList").addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (!b) return; const hd = st.holds.find(x => x.id === b.dataset.h); if (hd) openHold(hd); });
   $("hCcy").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; he.ccy = b.dataset.c; renderHoldChips(); });
   $("hCost").addEventListener("input", holdHint); $("hAmt").addEventListener("input", holdHint);
   $("hCancel").addEventListener("click", closeHold);
@@ -2291,6 +2299,195 @@
     if (error) { $("hErr").textContent = "Couldn't delete. Try again."; return; }
     st.holds = st.holds.filter(x => x.id !== he.id); closeHold(); render(); toast("Deleted");
   });
+
+
+  /* ---------- my cards: money kept in another currency, by bank account ---------- */
+  const CARD_COLS = { green: ["#04211B", "#2E9A74"], wine: ["#3B0A1A", "#B4456A"], navy: ["#0A1636", "#3A5BB8"], black: ["#0B0B0D", "#55555E"], gold: ["#3A2A08", "#B8912F"], purple: ["#1E0F3A", "#7A52C9"] };
+  const CARD_COL_NAMES = { green: "Green", wine: "Wine", navy: "Navy", black: "Black", gold: "Gold", purple: "Purple" };
+  const BANKS = ["MCB", "SBM", "Absa", "MauBank", "AfrAsia", "Bank One", "Cash"];
+  const r2 = n => Math.round(n * 100) / 100;
+  const fmtHome = n => fmtF(n, home());
+  const fmtHome0 = n => fmtF(Math.round(n), home()).replace(/\.00$/, "");
+  // What 1 unit of c is worth in the home currency if you changed it today: MCB's buying price when MCB lists it, otherwise the market rate.
+  function cardRate(c) {
+    const H = home(); if (c === H) return 1;
+    if (H === "MUR" && isMcb(c)) { const r = mcbLast(c); if (r && r.buy > 0) return r.buy; }
+    return inHome(c);
+  }
+  // A paid amount in today's home currency, if it was recorded in another one.
+  function inHomeNow(amount, from) {
+    const H = home(); if (!from || from === H) return amount;
+    const a = murRate(from), b = murRate(H); return a > 0 && b > 0 ? amount * a / b : amount;
+  }
+  function cardStats(cd) {
+    const ins = cd.ins || [], bal = r2(ins.reduce((a, x) => a + x.amount, 0)), rate = cardRate(cd.ccy);
+    const adds = ins.filter(x => x.amount > 0), totIn = adds.reduce((a, x) => a + x.amount, 0);
+    const costed = adds.filter(x => x.cost > 0), cAmt = costed.reduce((a, x) => a + x.amount, 0), cCost = costed.reduce((a, x) => a + inHomeNow(x.cost, x.home), 0);
+    let g = null;
+    if (cAmt > 0 && rate > 0 && totIn > 0 && bal > 0) {
+      // Money taken out leaves the rest at the same average price.
+      const keep = Math.min(1, bal / totIn), amt = cAmt * keep, paid = cCost * keep;
+      g = { amt, paid, worth: amt * rate, gain: amt * rate - paid, part: cAmt < totIn - 0.004 };
+    }
+    return { bal, rate, worth: rate > 0 ? bal * rate : null, g };
+  }
+  const cardCols = cd => CARD_COLS[cd.color] || CARD_COLS.green;
+  function cardSince(cd) { const d = new Date(cd.created_at || Date.now()); return String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getFullYear()).slice(2); }
+  function cardHtml(cd, tag) {
+    const [c1, c2] = cardCols(cd), m = ccyMeta(cd.ccy), bank = (cd.bank || "").trim() || T("My card");
+    const nm = (st.settings.name || "").trim().toUpperCase().slice(0, 22);
+    const t = tag || "div";
+    return '<' + t + (t === "button" ? ' type="button" data-card="' + esc(cd.id) + '" aria-label="' + esc(bank + " " + (cd.name || "") + ", " + T("open")) + '"' : "") + ' class="bcard" style="--c1:' + c1 + ';--c2:' + c2 + '">' +
+      '<svg class="bcwave" viewBox="0 0 358 226" preserveAspectRatio="none" aria-hidden="true"><path d="M-10 170C80 120 160 220 370 130M-10 185C90 135 170 235 370 145M-10 200C100 150 180 250 370 160" fill="none" stroke="#fff"/><circle cx="330" cy="20" r="70" fill="none" stroke="#fff"/><circle cx="330" cy="20" r="95" fill="none" stroke="#fff"/></svg>' +
+      '<span class="bcr1"><span class="bcbank"><span class="bcmono" aria-hidden="true">' + esc(bank.slice(0, 1).toUpperCase()) + '</span><b>' + esc(bank) + '</b></span><span class="bcacct">' + esc(cd.name || "") + '</span></span>' +
+      '<span class="bcr2"><span class="bcchip" aria-hidden="true"></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8.5 8.5a5 5 0 0 1 0 7M12 6a8.5 8.5 0 0 1 0 12M15.5 3.5a12 12 0 0 1 0 17"/></svg></span>' +
+      '<span class="bcnum"><i>••••</i><i>••••</i><i>••••</i><i>' + (cd.last4 ? esc(cd.last4) : "••••") + '</i></span>' +
+      '<span class="bcr4"><span class="bcwho"><i>' + esc(T("SINCE")) + ' <b>' + cardSince(cd) + '</b></i>' + (nm ? '<span>' + esc(nm) + '</span>' : "") + '</span><span class="bcccy"><span>' + esc(m.sym.length <= 3 ? m.sym : cd.ccy.slice(0, 1)) + '</span><b>' + esc(cd.ccy) + '</b></span></span>' +
+      '</' + t + '>';
+  }
+  function gainBadge(gain, base) {
+    if (Math.abs(gain) < 0.5) return '<span class="pill">' + esc(T("no change")) + '</span>';
+    return '<span class="pill ' + (gain > 0 ? "good" : "bad") + '">' + (gain > 0 ? "▲ +" : "▼ −") + esc(fmtHome0(Math.abs(gain))) + (base ? " (" + (gain > 0 ? "+" : "−") + Math.abs(gain / base * 100).toFixed(1) + "%)" : "") + '</span>';
+  }
+  function renderCards() {
+    const el = $("cardsList"); if (!el) return;
+    const list = st.cards || [];
+    if (!list.length) { el.innerHTML = '<div class="empty">' + esc(T("Keep euros, dollars or any other currency in a bank? Add a card for each account and see what it's worth in your money every day.")) + '</div>'; $("cardsTotal").innerHTML = ""; return; }
+    let worth = 0, paid = 0, gw = 0, valued = true;
+    for (const cd of list) { const s = cardStats(cd); if (s.worth == null) valued = false; else worth += s.worth; if (s.g) { paid += s.g.paid; gw += s.g.worth; } }
+    $("cardsTotal").innerHTML = valued && list.length > 1 ? '<div class="cardtot"><span><span class="sub">' + esc(T("All cards together, worth today")) + '</span><b class="num">' + esc(fmtHome0(worth)) + '</b></span>' + (paid > 0 ? gainBadge(gw - paid) : "") + '</div>' : "";
+    el.innerHTML = list.map(cd => {
+      const s = cardStats(cd);
+      return '<div class="cardwrap">' + cardHtml(cd, "button") + '</div>';
+    }).join("") + '<div class="sub cardhint">' + esc(T("Tap a card to see how much is in it.")) + '</div>';
+  }
+  $("cardsList").addEventListener("click", e => { const b = e.target.closest("[data-card]"); if (b) openCard(b.dataset.card); });
+  $("addCard").addEventListener("click", () => openCardEdit(null));
+
+  const cardOf = id => (st.cards || []).find(x => x.id === id);
+  async function saveCard(cd) { await putEnc("lists", cd); st.cards = (st.cards || []).some(x => x.id === cd.id) ? st.cards.map(x => x.id === cd.id ? cd : x) : [...(st.cards || []), cd]; }
+  function openCard(id) {
+    const cd = cardOf(id); if (!cd) return;
+    const s = cardStats(cd), m = ccyMeta(cd.ccy), ins = [...(cd.ins || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const rate = s.rate, dd = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const adds = (cd.ins || []).filter(x => x.amount > 0).length;
+    let overall = "";
+    if (s.g) {
+      const g = s.g, pct = g.paid ? g.gain / g.paid * 100 : 0;
+      overall = '<div class="shlbl">' + esc(T("Overall")) + '</div><div class="cardsum"><span><i>' + esc(T("You paid in total")) + '</i><b class="num">' + esc(fmtHome0(g.paid)) + '</b></span><span><i>' + esc(T("Worth today")) + '</i><b class="num">' + esc(fmtHome0(g.worth)) + '</b></span></div>' +
+        '<div class="cardres ' + (g.gain >= 0 ? "up" : "down") + '"><b class="num">' + (Math.abs(g.gain) < 0.5 ? esc(T("No change")) : (g.gain > 0 ? "▲ +" : "▼ −") + esc(fmtHome0(Math.abs(g.gain))) + " (" + (g.gain > 0 ? "+" : "−") + Math.abs(pct).toFixed(1) + "%)") + '</b><span>' +
+        esc(Math.abs(g.gain) < 0.5 ? T("It's worth about what you paid.") : g.gain > 0 ? T("You've gained this much overall, because") + " " + m.name + " " + T("is worth more now than when you bought it.") : T("You've lost this much overall, because") + " " + m.name + " " + T("is cheaper now than when you bought it.")) +
+        (g.part ? " " + T("This counts only the money you entered a price for.") : "") + '</span></div>' +
+        (rate > 0 ? '<p class="sub">' + esc(T("“Worth today” is what you'd get if you changed it all now")) + " (" + esc(fmtHome(rate)) + " " + esc(T("per")) + " " + esc(cd.ccy) + (home() === "MUR" && isMcb(cd.ccy) ? ", MCB" : "") + ').</p>' : "");
+    } else if (adds) overall = '<p class="sub">' + esc(T("Add what you paid when you add money, and you'll see here if you gained or lost.")) + '</p>';
+    const rows = ins.map(x => {
+      let right = "", line = dd(x.date);
+      if (x.amount > 0 && x.cost > 0 && rate > 0) { const paid = inHomeNow(x.cost, x.home), now = x.amount * rate; right = gainBadge(now - paid); line += " · " + T("paid") + " " + fmtHome0(paid) + " · " + T("now") + " " + fmtHome0(now); }
+      else if (x.amount < 0) line += " · " + T("taken out");
+      if (x.note) line += " · " + x.note;
+      return '<button type="button" class="xrow cardin" data-x="entry" data-id="' + esc(x.id) + '"><span><span class="t1 num ' + (x.amount < 0 ? "out" : "") + '">' + (x.amount < 0 ? "−" : "+") + esc(fmtF(Math.abs(x.amount), cd.ccy)) + '</span><span class="sub">' + esc(line) + '</span></span>' + right + '</button>';
+    }).join("");
+    openX('<h2 id="xTitle" class="vh">' + esc((cd.bank || "") + " " + (cd.name || "")) + '</h2><div class="cardwrap">' + cardHtml(cd) + '</div>' +
+      '<div class="cardin1"><span class="sub">' + esc(T("In this card")) + '</span><b class="display num">' + esc(fmtF(s.bal, cd.ccy)) + '</b><span class="sub">' + (s.worth != null ? "≈ " + esc(fmtHome0(s.worth)) + " " + esc(T("today")) + " · " : "") + adds + " " + esc(T(adds === 1 ? "addition" : "additions")) + '</span></div>' +
+      '<button type="button" class="btn primary wide" data-x="add">+ ' + esc(T("Add money to this card")) + '</button>' +
+      overall +
+      (rows ? '<div class="shlbl">' + esc(T("Each time")) + '</div><div class="xlist">' + rows + '</div>' : "") +
+      '<div class="actions">' + (s.bal > 0 ? '<button type="button" class="btn" data-x="out">− ' + esc(T("Take out")) + '</button>' : "") + '<button type="button" class="btn" data-x="edit">' + esc(T("Edit card")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Close")) + '</button></div></div>',
+      { add: () => openCardMoney(id, "in"), out: () => openCardMoney(id, "out"), edit: () => openCardEdit(id), entry: b => openCardMoney(id, null, b.dataset.id) });
+  }
+  // Add money to a card, take some out, or change an earlier entry.
+  function openCardMoney(id, dir, entryId) {
+    const cd = cardOf(id); if (!cd) return;
+    const x = entryId ? (cd.ins || []).find(e => e.id === entryId) : null;
+    const out = x ? x.amount < 0 : dir === "out", H = home(), c = cd.ccy, sym = ccyMeta(c).sym;
+    const amt0 = x ? Math.abs(x.amount) : "", cost0 = x && x.cost ? r2(inHomeNow(x.cost, x.home)) : "";
+    openX('<h2 id="xTitle">' + esc(x ? T("Change entry") : out ? T("Take money out") : T("Add money")) + '</h2><p class="sub">' + esc(((cd.bank || "") + " · " + (cd.name || "")).replace(/^ · /, "")) + '</p>' +
+      '<div class="field"><label for="xAmt">' + esc(out ? T("How much did you take out?") : T("How much did you add?")) + ' (' + esc(c) + ')</label><input id="xAmt" class="big" inputmode="decimal" placeholder="' + esc(sym) + ' 0.00" value="' + amt0 + '"' + (x ? "" : " autofocus") + '></div>' +
+      (out ? "" : '<div class="field"><label for="xCost">' + esc(T("How much did you pay for it?")) + ' (' + esc(H) + ', ' + esc(T("optional")) + ')</label><input id="xCost" class="big" inputmode="decimal" placeholder="0.00" value="' + cost0 + '"></div>') +
+      '<div class="sub cardhint2" id="xHint"></div>' +
+      '<div class="row2"><div class="field"><label for="xDate">' + esc(T("Date")) + '</label><input type="date" id="xDate" value="' + esc(x ? x.date : today()) + '"></div><div class="field"><label for="xNote">' + esc(T("Note (optional)")) + '</label><input id="xNote" maxlength="60" value="' + esc(x ? x.note || "" : "") + '"></div></div><div class="err"></div>' +
+      '<div class="actions">' + (x ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="back">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(x ? T("Save") : out ? T("Take out") : T("Add")) + '</button></div></div>',
+      { back: () => openCard(id),
+        input: () => {
+          const a = num("xAmt"), p = out ? 0 : num("xCost"), rate = cardRate(c), bits = [];
+          if (a > 0 && p > 0) bits.push(T("That's") + " " + fmtHome(p / a) + " " + T("for each") + " " + c + ".");
+          if (rate > 0) bits.push(T("Today") + (H === "MUR" && isMcb(c) ? " MCB " + T("would give you") + " " : " " + T("it's worth") + " ") + fmtHome(rate) + (a > 0 ? ", " + T("so") + " " + fmtF(a, c) + " ≈ " + fmtHome0(a * rate) : "") + ".");
+          $("xHint").textContent = bits.join(" ");
+        },
+        del: async b => {
+          if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; }
+          const next = { ...cd, ins: (cd.ins || []).filter(e => e.id !== entryId) };
+          try { await saveCard(next); } catch (_) { return xErr(netMsg()); }
+          render(); openCard(id); toast(T("Deleted"));
+        },
+        submit: async () => {
+          const a = num("xAmt"), p = out ? 0 : num("xCost");
+          if (!(a > 0)) return xErr(T("Enter an amount above zero."));
+          if (!$("xDate").value) return xErr(T("Pick the date."));
+          const bal = cardStats(cd).bal - (x ? x.amount : 0);
+          if (out && a > bal + 0.004) return xErr(T("That's more than what's in this card") + " (" + fmtF(bal, c) + ").");
+          const e = { id: x ? x.id : uuid(), amount: r2(out ? -a : a), date: $("xDate").value, note: $("xNote").value.trim().slice(0, 60) };
+          if (p > 0) { e.cost = r2(p); e.home = H; }
+          const next = { ...cd, ins: x ? (cd.ins || []).map(y => y.id === x.id ? e : y) : [...(cd.ins || []), e] };
+          try { await saveCard(next); } catch (_) { return xErr(netMsg()); }
+          render(); openCard(id);
+          toast(x ? T("Updated") : (out ? T("Took out") : T("Added")) + " " + fmtF(a, c));
+        } });
+    xh.input();
+  }
+  // Create or edit a card.
+  function openCardEdit(id) {
+    const cd = id ? cardOf(id) : { id: null, bank: "", name: "", ccy: (watched()[0] || (home() === "USD" ? "EUR" : "USD")), color: "green", last4: "", created_at: new Date().toISOString() };
+    if (!cd) return;
+    const ccys = [...new Set([cd.ccy, ...watched(), ...allCcys().filter(c => c !== home()).sort((a, b) => ccyMeta(a).name.localeCompare(ccyMeta(b).name))])];
+    const preview = () => ({ ...cd, bank: $("xBank").value.trim(), name: $("xName").value.trim(), ccy: $("xCcy").value, color: picked("color") || "green", last4: ($("xLast4").value.match(/\d/g) || []).join("").slice(-4) });
+    openX('<h2 id="xTitle">' + esc(id ? T("Edit card") : T("Add a card")) + '</h2><div id="xPrev">' + cardHtml(cd) + '</div>' +
+      '<div class="field"><label for="xBank">' + esc(T("Bank")) + '</label><input id="xBank" maxlength="16" value="' + esc(cd.bank || "") + '" placeholder="' + esc(T("e.g. MCB")) + '"' + (id ? "" : " autofocus") + '></div>' +
+      '<div class="chips" style="margin:-4px 0 10px">' + BANKS.map(b => '<button type="button" class="chip" data-x="bank" data-v="' + esc(b) + '">' + esc(T(b)) + '</button>').join("") + '</div>' +
+      '<div class="field"><label for="xName">' + esc(T("Account name")) + '</label><input id="xName" maxlength="22" value="' + esc(cd.name || "") + '" placeholder="' + esc(T("e.g. Euro savings")) + '"></div>' +
+      '<div class="field"><label for="xCcy">' + esc(T("Currency")) + '</label><select id="xCcy"' + (id && (cd.ins || []).length ? " disabled" : "") + '>' + ccys.map(c => '<option value="' + c + '"' + (c === cd.ccy ? " selected" : "") + '>' + esc(ccyMeta(c).name) + ' (' + c + ')</option>').join("") + '</select></div>' +
+      '<div class="ask" style="margin:8px 0">' + esc(T("Card colour")) + '</div><div class="chips swatches" data-group="color">' + Object.keys(CARD_COLS).map(k => '<button type="button" class="chip swatch" data-x="pick" data-g="color" data-v="' + k + '" aria-pressed="' + ((cd.color || "green") === k) + '" aria-label="' + esc(T(CARD_COL_NAMES[k])) + '" style="--c1:' + CARD_COLS[k][0] + ';--c2:' + CARD_COLS[k][1] + '"></button>').join("") + '</div>' +
+      '<div class="field"><label for="xLast4">' + esc(T("Last 4 digits on the card (optional)")) + '</label><input id="xLast4" inputmode="numeric" maxlength="4" value="' + esc(cd.last4 || "") + '" placeholder="1234"></div>' +
+      '<p class="sub">' + esc(T("Only the last 4 digits. Never type your full card number here.")) + '</p><div class="err"></div>' +
+      '<div class="actions">' + (id ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete card")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="' + (id ? "back" : "close") + '">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(id ? T("Save") : T("Create card")) + '</button></div></div>',
+      { back: () => openCard(id),
+        bank: b => { $("xBank").value = b.dataset.v === "Cash" ? T("Cash") : b.dataset.v; xh.input(); },
+        pick: b => { pickHandler(b); xh.input(); },
+        input: () => { $("xPrev").innerHTML = cardHtml(preview()); },
+        del: async b => {
+          if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again: deletes the card and its entries"); return; }
+          const { error } = await delRow("lists", id); if (error) return xErr(netMsg());
+          st.cards = st.cards.filter(x => x.id !== id); closeX(); render(); toast(T("Card deleted"));
+        },
+        submit: async () => {
+          const p = preview();
+          if (!p.bank && !p.name) return xErr(T("Give it a bank or a name."));
+          const next = { ...(id ? cd : { id: uuid(), kind: "fxcard", ins: [], created_at: new Date().toISOString() }), bank: p.bank.slice(0, 16), name: p.name.slice(0, 22), ccy: id && (cd.ins || []).length ? cd.ccy : p.ccy, color: p.color, last4: p.last4 };
+          try { await saveCard(next); } catch (_) { return xErr(netMsg()); }
+          if (!myCcys().includes(next.ccy)) setMine([...myCcys(), next.ccy]);
+          render(); openCard(next.id); if (!id) toast(T("Card created. Add money to it."));
+        } });
+  }
+  // Once: the old "Currency tracker" and "My foreign money" entries become cards. The old rows are left as they were.
+  let cardsMoving = false;
+  async function migrateCards() {
+    if (st.settings.cardsV || cardsMoving || !st.key) return;
+    cardsMoving = true;
+    try {
+      const made = [], cols = ["green", "wine", "navy", "purple", "gold", "black"];
+      const group = (list, f) => { const by = {}; for (const x of list) (by[x.ccy] = by[x.ccy] || []).push(f(x)); return by; };
+      const first = l => l.map(x => x.date).sort()[0];
+      const mk = (c, name, ins) => ({ id: uuid(), kind: "fxcard", bank: "", name, ccy: c, color: cols[made.length % cols.length], last4: "", ins, created_at: new Date((first(ins) || today()) + "T12:00:00").toISOString() });
+      const tr = group(st.track || [], e => ({ id: e.id, amount: r2(e.amount), date: e.date, note: e.note || "" }));
+      for (const c in tr) made.push(mk(c, (ccyMeta(c).name + " " + T("money")).slice(0, 22), tr[c]));
+      const hd = group(st.holds || [], h => ({ id: h.id, amount: r2(h.amount), cost: r2(h.cost_mur), home: h.home || "MUR", date: h.date, note: h.note || "" }));
+      for (const c in hd) made.push(mk(c, (ccyMeta(c).name + " " + T("exchanges")).slice(0, 22), hd[c]));
+      for (const cd of made) await putEnc("lists", cd);
+      st.cards = [...(st.cards || []), ...made];
+      st.settings.cardsV = 1; await saveSettings();
+      if (made.length) render();
+    } catch (_) {} finally { cardsMoving = false; }
+  }
 
   /* ---------- budgets ---------- */
   function spentIn(cat, m) { return monthTx(m).filter(t => t.type !== "income" && t.category === cat).reduce((a, t) => a + t.amount, 0); }

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=58">
+<link rel="stylesheet" href="style.css?v=59">
 <script>try{var t=localStorage.getItem("mm-theme");if(["sky","blush","emerald","ember","midnight","onyx"].indexOf(t)>-1)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="signedout">
@@ -262,19 +262,21 @@
       <div class="cvl"><button type="button" class="cpill" id="cvToBtn" aria-label="Change the currency you want"></button><div class="cvnum out num" id="cvOut" aria-live="polite">—</div></div>
       <div class="cvrate" id="cvRate"></div>
     </div>
-    <section class="card" id="myFxCard">
-      <div class="card-head"><h2>Your currencies</h2><button type="button" class="pillbtn" id="addCcy">+ Add</button></div>
+    <section class="card fxc" id="myFxCard">
+      <svg class="fxwave" viewBox="0 0 200 90" aria-hidden="true"><path d="M40 0C70 30 110 10 140 40 160 60 185 50 200 70V0Z"/><path d="M90 0C115 18 150 8 175 28 188 38 195 36 200 42V0Z"/></svg>
+      <div class="fxch">
+        <span class="fxcoin" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="15" cy="5" rx="6" ry="2.4"/><path d="M9 5v3c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V5c0 1.3-2.7 2.4-6 2.4S9 6.3 9 5zM9 9v3c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V9c0 1.3-2.7 2.4-6 2.4S9 10.3 9 9z"/><ellipse cx="8" cy="13" rx="6" ry="2.4"/><path d="M2 13v3c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4v-3c0 1.3-2.7 2.4-6 2.4S2 14.3 2 13zM2 17v3c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4v-3c0 1.3-2.7 2.4-6 2.4S2 18.3 2 17z"/></svg></span>
+        <span class="fxct"><h2>Your Currencies</h2><span class="sub">Track and compare your money</span></span>
+        <button type="button" class="fxadd" id="addCcy">+ Add</button>
+      </div>
       <div id="fxList"></div>
     </section>
+    <section class="card" id="cardsCard">
+      <div class="card-head"><h2>My cards</h2><button type="button" class="pillbtn" id="addCard">+ Add card</button></div>
+      <div id="cardsTotal"></div>
+      <div id="cardsList"></div>
+    </section>
     <div id="fxWorth"></div>
-    <section class="card hold" id="fxCard">
-      <div class="card-head"><h2>My foreign money</h2><button type="button" class="pillbtn" id="addHold">+ Add exchange</button></div>
-      <div id="holdList"></div>
-    </section>
-    <section class="card" id="trackCard">
-      <div class="card-head"><h2>Currency tracker</h2><button type="button" class="pillbtn" id="addTrack">+ Track a currency</button></div>
-      <div id="trackList"></div>
-    </section>
     <div class="sub fxsrc">MCB rates via <a href="https://allratestoday.com/" target="_blank" rel="noopener">AllRatesToday</a> · Market rates via <a href="https://fxfeed.io/" target="_blank" rel="noopener">fxfeed</a>. Updated twice a day. Indicative only.</div>
   </section>
 </div>
@@ -408,6 +410,7 @@
     <div class="chips" id="cdRange"></div>
     <div id="cdChart"></div>
     <div class="cdlegend" id="cdLegend"></div>
+    <p class="cdsay" id="cdSay"></p>
     <div id="cdExplain"></div>
     <div class="actions">
       <button type="button" class="btn" id="cdFav">☆ Favourite</button>
@@ -766,10 +769,10 @@
   <div class="wbskip">Tap to skip</div>
   <div class="wbbar"><i></i></div>
 </div>
-<script src="i18n.js?v=58"></script>
+<script src="i18n.js?v=59"></script>
 <script src="supabase.js"></script>
-<script src="config.js?v=58"></script>
-<script src="vault.js?v=58"></script>
-<script src="app.js?v=58"></script>
+<script src="config.js?v=59"></script>
+<script src="vault.js?v=59"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>

@@ -1544,8 +1544,11 @@
     return cur;
   }
   $("catPeriod").addEventListener("change", () => { catP = $("catPeriod").value; try { localStorage.setItem("mm-catp", catP); } catch (_) {} render(); });
+  // Bright bar colours, biggest first: the theme colour, then lime, green, yellow, purple, pink.
+  const VIVID = { emerald: "#12B76A", blush: "#EC4899", sky: "#3B82F6", ember: "#FF6A1A", midnight: "#34D399", onyx: "#A855F7" };
+  const brightList = () => { const v = VIVID[document.documentElement.dataset.theme] || VIVID.emerald; return [v, "#8BD94F", "#22C55E", "#FBBF24", v === "#A855F7" ? "#3B82F6" : "#A855F7", v === "#EC4899" ? "#38BDF8" : "#F472B6"]; };
   function renderCatChart(cur0) {
-    const by = {}, cur = catTxs(cur0);
+    const by = {}, cur = catTxs(cur0), BRIGHT = brightList();
     if ($("catPeriod").value !== catP) $("catPeriod").value = catP;
     for (const t of cur) if (t.type !== "income") by[t.category || "Other"] = (by[t.category || "Other"] || 0) + t.amount;
     let rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
@@ -1561,8 +1564,8 @@
     $("catChart").innerHTML = '<div class="cchart" role="img" aria-label="' + esc(rows.map(r => r[0] + " " + money(r[1])).join(", ")) + '">' +
       '<div class="cax">' + ticks.map(v => '<span>' + esc(shortMoney(v)) + '</span>').join("") + '</div>' +
       '<div class="cplot">' + ticks.map(() => '<i class="cgrid"></i>').join("") +
-      '<div class="ccols">' + rows.map(([c, v], i) => '<div class="ccol" style="--cc:' + (i ? catColor(c, "expense") : "var(--accent)") + '"><span class="cbar' + (i ? "" : " top") + '" style="height:' + Math.max(3, v / max * 100).toFixed(1) + '%"><span class="ctip num">' + esc(shortMoney(v)) + '</span></span></div>').join("") + '</div></div>' +
-      '<div></div><div class="clabels">' + rows.map(([c], i) => '<div style="--cc:' + (i ? catColor(c, "expense") : "var(--accent)") + '"><span class="cic">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c)) + '</span></div>').join("") + '</div></div>';
+      '<div class="ccols">' + rows.map(([c, v], i) => '<div class="ccol" style="--cc:' + BRIGHT[i % BRIGHT.length] + '"><span class="cbar' + (i ? "" : " top") + '" style="height:' + Math.max(3, v / max * 100).toFixed(1) + '%"><span class="ctip num">' + esc(shortMoney(v)) + '</span></span></div>').join("") + '</div></div>' +
+      '<div></div><div class="clabels">' + rows.map(([c], i) => '<div style="--cc:' + BRIGHT[i % BRIGHT.length] + '"><span class="cic">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c)) + '</span></div>').join("") + '</div></div>';
   }
   function renderWeek() {
     const t = today(), days = [];

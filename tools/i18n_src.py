@@ -932,6 +932,7 @@ T = {
 'Last 3 months': ('3 derniers mois', '3 dernie mwa'),
 'This year': ('Cette année', 'Sa lane-la'),
 'Period': ('Période', 'Peryod'),
+'Swipe the chart to see all': ('Faites glisser le graphique pour voir les', 'Glis graf-la pou trouv tou'),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

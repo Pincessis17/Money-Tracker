@@ -1555,26 +1555,23 @@
   $("catPeriod").addEventListener("change", () => { catP = $("catPeriod").value; try { localStorage.setItem("mm-catp", catP); } catch (_) {} render(); });
   // Bright bar colours, biggest first: the theme colour, then lime, green, yellow, purple, pink.
   const VIVID = { emerald: "#12B76A", blush: "#EC4899", sky: "#3B82F6", ember: "#FF6A1A", midnight: "#34D399", onyx: "#A855F7" };
-  const brightList = () => { const v = VIVID[document.documentElement.dataset.theme] || VIVID.emerald; return [v, "#8BD94F", "#22C55E", "#FBBF24", v === "#A855F7" ? "#3B82F6" : "#A855F7", v === "#EC4899" ? "#38BDF8" : "#F472B6"]; };
+  const brightList = () => { const v = VIVID[document.documentElement.dataset.theme] || VIVID.emerald; return [v, "#8BD94F", "#22C55E", "#FBBF24", v === "#A855F7" ? "#3B82F6" : "#A855F7", v === "#EC4899" ? "#38BDF8" : "#F472B6", "#FB923C", "#14B8A6", "#60A5FA", "#F43F5E", "#84CC16", "#E879F9"]; };
   function renderCatChart(cur0) {
     const by = {}, cur = catTxs(cur0), BRIGHT = brightList();
     if ($("catPeriod").value !== catP) $("catPeriod").value = catP;
     for (const t of cur) if (t.type !== "income") by[t.category || "Other"] = (by[t.category || "Other"] || 0) + t.amount;
-    let rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
-    if (rows.length > 6) {
-      const head = rows.slice(0, 5), rest = rows.slice(5).reduce((a, r) => a + r[1], 0), oi = head.findIndex(r => r[0] === "Other");
-      if (oi >= 0) head[oi] = ["Other", head[oi][1] + rest]; else head.push(["Other", rest]);
-      rows = head.sort((a, b) => b[1] - a[1]);
-    }
+    // Every category gets its own bar; with many, the chart scrolls sideways.
+    const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
     if (!rows.length) { $("catChart").innerHTML = '<div class="empty">' + esc(T(catP === "this" ? "No spending yet this month." : "No spending in this period.")) + '</div>'; return; }
     const rawMax = rows[0][1], mag = Math.pow(10, Math.floor(Math.log10(rawMax || 1)));
     const max = [1, 2, 2.5, 4, 5, 10].map(x => x * mag).find(x => x >= rawMax) || rawMax;
-    const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0];
-    $("catChart").innerHTML = '<div class="cchart" role="img" aria-label="' + esc(rows.map(r => r[0] + " " + money(r[1])).join(", ")) + '">' +
+    const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0], many = rows.length > 6;
+    $("catChart").innerHTML = '<div class="cchart' + (many ? " many" : "") + '" role="img" aria-label="' + esc(rows.map(r => I18N.t(r[0]) + " " + money(r[1])).join(", ")) + '">' +
       '<div class="cax">' + ticks.map(v => '<span>' + esc(shortMoney(v)) + '</span>').join("") + '</div>' +
-      '<div class="cplot">' + ticks.map(() => '<i class="cgrid"></i>').join("") +
+      '<div class="cscroll"><div class="cinner" style="--n:' + rows.length + '"><div class="cplot">' + ticks.map(() => '<i class="cgrid"></i>').join("") +
       '<div class="ccols">' + rows.map(([c, v], i) => '<div class="ccol" style="--cc:' + BRIGHT[i % BRIGHT.length] + '"><span class="cbar' + (i ? "" : " top") + '" style="height:' + Math.max(3, v / max * 100).toFixed(1) + '%"><span class="ctip num">' + esc(shortMoney(v)) + '</span></span></div>').join("") + '</div></div>' +
-      '<div></div><div class="clabels">' + rows.map(([c], i) => '<div style="--cc:' + BRIGHT[i % BRIGHT.length] + '"><span class="cic">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c)) + '</span></div>').join("") + '</div></div>';
+      '<div class="clabels">' + rows.map(([c], i) => '<div style="--cc:' + BRIGHT[i % BRIGHT.length] + '"><span class="cic">' + catIcon(c) + '</span><span class="cname">' + esc(I18N.t(c)) + '</span></div>').join("") + '</div></div></div></div>' +
+      (many ? '<div class="sub cmore">' + esc(T("Swipe the chart to see all")) + ' ' + rows.length + ' ' + esc(T("categories")) + ' →</div>' : "");
   }
   function renderWeek() {
     const t = today(), days = [];

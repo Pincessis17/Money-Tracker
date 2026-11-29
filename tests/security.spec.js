@@ -65,3 +65,19 @@ test("delete my account needs DELETE typed, then signs out", async ({ page }) =>
   await expect(page.locator("#authForm, #welcome").first()).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate(() => localStorage.getItem("mockdb"))).toBeNull();
 });
+
+test("a page and app from two different releases repair themselves with one reload", async ({ page, context }) => {
+  const { setup } = require("./helpers");
+  await setup(page);
+  let served = 0;
+  // The first page load asks for an app file from another release; after the repair the normal page loads.
+  await context.route(/\/(index\.html)?(\?.*)?$/, async r => {
+    if (r.request().resourceType() !== "document") return r.fallback();
+    const res = await r.fetch(); let body = await res.text();
+    if (served++ === 0) body = body.replace(/app\.js\?v=\d+/, "app.js?v=1");
+    r.fulfill({ response: res, body });
+  });
+  await page.goto("/");
+  await expect(page.locator("#wStart")).toBeVisible({ timeout: 15000 });
+  expect(served).toBe(2);
+});

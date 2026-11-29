@@ -58,7 +58,22 @@
       sb.from("error_reports").insert({ message: m, place: String(place || "").replace(/^.*\//, "").slice(0, 200), version: APP_VER, device: deviceName() }).then(() => {}, () => {});
     } catch (_) {}
   }
-  window.addEventListener("error", e => reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")));
+  window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
+  // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
+  // Then the app clears its saved copies and loads again, at most once every 2 minutes.
+  const BUILD = "76"; // set by tools/bump.sh
+  let appReady = false;
+  function heal(why) {
+    try {
+      if (Date.now() - Number(sessionStorage.getItem("mm-heal") || 0) < 120000) return false;
+      sessionStorage.setItem("mm-heal", String(Date.now()));
+      reportError("Self-repair: " + why, "start-up");
+      const go = () => location.reload();
+      setTimeout(() => (window.caches ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : Promise.resolve()).then(go, go), 300);
+      return true;
+    } catch (_) { location.reload(); return true; }
+  }
+  if (APP_VER !== "?" && APP_VER !== BUILD && heal("mixed files, page v" + APP_VER + " with app v" + BUILD)) return;
   window.addEventListener("unhandledrejection", e => { const r = e.reason || {}; reportError(r.message || String(r), (String(r.stack || "").split("\n")[1] || "").trim()); });
 
   function banner(msg) { const b = $("banner"); b.textContent = msg || ""; b.classList.toggle("show", !!msg); }
@@ -3967,4 +3982,5 @@
     if (!c.v) { if (c.after === 60) c.after = 300; c.v = 2; try { localStorage.setItem("mm-lock", JSON.stringify(c)); } catch (_) {} }
     if (Date.now() - Number(localStorage.getItem("mm-lastuse") || 0) >= (c.after || 0) * 1000) showLock("unlock");
   } }
+  appReady = true;
 })();

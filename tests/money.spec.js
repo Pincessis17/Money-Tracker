@@ -72,6 +72,7 @@ test("savings goal: per month, put money in, it leaves free-to-spend", async ({ 
   await page.fill("#xName", "Laptop"); await page.fill("#xAmt", "30000");
   const d = new Date(); const by = new Date(d.getFullYear(), d.getMonth() + 5, 1);
   await page.fill("#xBy", by.getFullYear() + "-" + String(by.getMonth() + 1).padStart(2, "0"));
+  await page.locator("#xBy").dispatchEvent("change");
   await expect(page.locator("#xPer")).toContainText("a month");
   await page.click("#xSheet button[type=submit]");
   await expect(page.locator("#goalList")).toContainText("Laptop");
@@ -80,4 +81,23 @@ test("savings goal: per month, put money in, it leaves free-to-spend", async ({ 
   await expect(page.locator("#goalList")).toContainText("8%");
   await page.click('[data-tab="home"]');
   await expect(page.locator("#freeAmt")).toContainText("7,500");
+});
+
+test("accounts: type what's in it now and the balance becomes that", async ({ page }) => {
+  await signedInFresh(page);
+  await setStart(page, "Bank", 5000);
+  await page.locator('[data-q="addOut"]').first().click();
+  await page.fill("#fAmt", "845.50"); await page.locator("#chips [data-c]").first().click();
+  await page.click('#acctChips [data-a="bank"]'); await page.click("#saveBtn");
+  await expect(page.locator('#acctStrip [data-acct="bank"]')).toContainText("4,154.50");
+  // the edit box shows today's amount; change it to what the bank app says
+  await page.click("#openSettings"); await page.click("#openAccts");
+  await page.locator("#xSheet [data-x='one']", { hasText: "Bank" }).click();
+  await expect(page.locator("#xStart")).toHaveValue("4154.50");
+  await expect(page.locator("#xSheet [data-g='icon']")).toHaveCount(0);
+  await page.fill("#xStart", "4000"); await page.click("#xSheet button[type=submit]");
+  await page.click("#xSheet [data-x='close']");
+  await expect(page.locator('#acctStrip [data-acct="bank"]')).toContainText("4,000.00");
+  await expect(page.locator('#acctStrip [data-acct="bank"]')).toHaveClass(/k-bank/);
+  await expect(page.locator('#acctStrip [data-acct="cash"]')).toHaveClass(/k-cash/);
 });

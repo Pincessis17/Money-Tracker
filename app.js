@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "77"; // set by tools/bump.sh
+  const BUILD = "78"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -975,16 +975,28 @@
     return b;
   }
   const acctsUsed = () => st.txs.some(t => t.acct) || st.moves.length || accts().some(a => Number(a.start)) || st.debts.some(d => d.acct) || st.goals.some(g => (g.ins || []).some(x => x.acct));
-  // Money kept in other currencies, as one chip on Home that opens the cards.
+  // Each kind of money gets its own colour and picture: foreign savings green, cash blue, bank rose, others violet.
+  const ACCT_SVG = {
+    foreign: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg>',
+    cash: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="2" fill="#2fa84f"/><rect x="2" y="5" width="20" height="11" rx="2" fill="#43c463"/><circle cx="12" cy="10.5" r="2.6" fill="#2a9147"/><rect x="10.6" y="5" width="2.8" height="11" fill="#f2c230"/></svg>',
+    bank: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 21.5 7.5v1.6h-19V7.5z"/><rect x="4.5" y="10.4" width="2.4" height="7"/><rect x="9" y="10.4" width="2.4" height="7"/><rect x="13.1" y="10.4" width="2.4" height="7"/><rect x="17.3" y="10.4" width="2.4" height="7"/><rect x="2.5" y="18.4" width="19" height="2.4" rx=".6"/></svg>',
+    other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="8" width="17" height="11" rx="2.5"/><circle cx="16" cy="13.5" r="1.3" fill="currentColor"/></svg>'
+  };
+  const acctKind = a => a.id === "cash" || /cash|liquide|kas/i.test(a.name) ? "cash" : a.id === "bank" || /bank|banque|mcb|sbm|absa|card|carte/i.test(a.name) ? "bank" : "other";
+  const WAVE = '<svg class="awave" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34 C50 34 80 30 110 22 C140 14 170 6 200 8 L200 40 L0 40 Z"/></svg>';
+  function acctCard(kind, attrs, name, amt, neg) {
+    return '<button type="button" class="acct k-' + kind + '" ' + attrs + '><span class="atop"><span class="aic">' + ACCT_SVG[kind] + '</span><span class="an">' + esc(name) + '</span></span><b class="num' + (neg ? " neg" : "") + '">' + esc(amt) + '</b>' + WAVE + '</button>';
+  }
+  // Money kept in other currencies, as one card on Home that opens the cards.
   function cardsChip() {
     const cs = st.cards || []; if (!cs.length) return "";
     let w = 0; for (const cd of cs) { const s = cardStats(cd); if (s.worth != null) w += s.worth; }
-    return '<button type="button" class="acct" data-cards="1"><span class="aic">💳</span><span class="an">' + esc(T("Foreign savings")) + '</span><b class="num">≈ ' + esc(fmtHome0(w)) + '</b></button>';
+    return acctCard("foreign", 'data-cards="1"', T("Foreign savings"), "≈ " + fmtHome0(w), false);
   }
   function renderAccts() {
     if (!acctsUsed()) { $("acctStrip").innerHTML = cardsChip(); return; }
-    $("acctStrip").innerHTML = cardsChip() + accts().map(a => { const b = acctBalance(a.id); return '<button type="button" class="acct" data-acct="' + esc(a.id) + '"><span class="aic">' + esc(a.icon) + '</span><span class="an">' + esc(a.name) + '</span><b class="num' + (b < 0 ? " neg" : "") + '">' + esc(money(b)) + '</b></button>'; }).join("") +
-      '<button type="button" class="acct move" data-move="1"><span class="aic">⇄</span><span class="an">' + esc(T("Move money")) + '</span></button>';
+    $("acctStrip").innerHTML = cardsChip() + accts().map(a => { const b = acctBalance(a.id); return acctCard(acctKind(a), 'data-acct="' + esc(a.id) + '"', a.name, money(b), b < 0); }).join("") +
+      '<button type="button" class="acct move" data-move="1" aria-label="' + esc(T("Move money")) + '"><span class="aic">⇄</span><span class="an">' + esc(T("Move money")) + '</span></button>';
   }
   function renderAcctChips() {
     $("acctChips").innerHTML = accts().map(a => '<button type="button" class="chip" data-a="' + esc(a.id) + '" aria-pressed="' + (ed.acct === a.id) + '">' + esc(a.icon + " " + a.name) + '</button>').join("");
@@ -1023,7 +1035,7 @@
       { edit: () => openAcctEdit(id), move: () => openMove(id) });
   }
   function openAcctList() {
-    openX('<h2 id="xTitle">' + esc(T("Your accounts")) + '</h2><div class="xlist">' + accts().map(a => '<button type="button" class="xrow" data-x="one" data-id="' + esc(a.id) + '"><span><span class="t1">' + esc(a.icon + " " + a.name) + '</span><span class="sub">' + esc(T("Started at")) + ' ' + esc(money(Number(a.start) || 0)) + '</span></span><b class="num">' + esc(money(acctBalance(a.id))) + '</b></button>').join("") + '</div>' +
+    openX('<h2 id="xTitle">' + esc(T("Your accounts")) + '</h2><div class="xlist">' + accts().map(a => '<button type="button" class="xrow" data-x="one" data-id="' + esc(a.id) + '"><span><span class="t1">' + esc(a.icon + " " + a.name) + '</span></span><b class="num">' + esc(money(acctBalance(a.id))) + '</b></button>').join("") + '</div>' +
       '<p class="sub" style="margin-top:8px">' + esc(T("Entries from before accounts existed stay unassigned and still count in your totals.")) + '</p>' +
       '<div class="actions"><button type="button" class="btn" data-x="add">+ ' + esc(T("Add account")) + '</button><div class="right"><button type="button" class="btn primary" data-x="close">' + esc(T("Done")) + '</button></div></div>',
       { one: b => openAcctEdit(b.dataset.id), add: () => openAcctEdit(null) });
@@ -1032,14 +1044,18 @@
     const a = id ? acctOf(id) : { id: null, name: "", icon: "📱", start: 0 };
     openX('<h2 id="xTitle">' + esc(id ? T("Edit account") : T("New account")) + '</h2>' +
       '<div class="field"><label for="xName">' + esc(T("Name")) + '</label><input id="xName" maxlength="24" value="' + esc(a.name) + '" placeholder="' + esc(T("e.g. Juice, MCB card")) + '" autofocus></div>' +
-      '<div class="ask" style="margin:8px 0">' + esc(T("Icon")) + '</div>' + chipsHtml("icon", ACCT_ICONS.map(i => [i, i]), a.icon) +
-      '<div class="field"><label for="xStart">' + esc(T("How much was in it when you started")) + '</label><input id="xStart" inputmode="decimal" value="' + (Number(a.start) || "") + '" placeholder="0.00"></div><div class="err"></div>' +
+      '<div class="field"><label for="xStart">' + esc(T("How much is in it now")) + '</label><input id="xStart" inputmode="decimal" value="' + (id ? acctBalance(id).toFixed(2) : "") + '" placeholder="0.00"><span class="sub">' + esc(T("Type what your cash or bank really has. Your entries stay as they are.")) + '</span></div><div class="err"></div>' +
       '<div class="actions">' + (id && accts().length > 1 ? '<button type="button" class="btn danger" data-x="del">' + esc(T("Delete")) + '</button>' : "") + '<div class="right"><button type="button" class="btn ghost" data-x="back">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Save")) + '</button></div></div>',
       { pick: pickHandler, back: openAcctList,
         del: async b => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Tap again to delete"); return; } st.settings.accounts = (st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS).filter(x => x.id !== id); await saveSettings().catch(() => {}); render(); openAcctList(); toast(T("Account removed. Its entries stay, unassigned.")); },
         submit: async () => {
           const name = $("xName").value.trim(); if (!name) return xErr(T("Give it a name."));
-          const next = { id: id || uuid(), name, icon: picked("icon") || "💵", start: Math.round((num("xStart") || 0) * 100) / 100 };
+          // The amount typed is what's in it now; keep the entries and work out the starting amount from them.
+          const raw0 = String($("xStart").value).trim(), want = raw0 === "" ? null : parseFloat(raw0.replace(/[^0-9.-]/g, ""));
+          if (raw0 !== "" && !isFinite(want)) return xErr(T("Enter an amount."));
+          const moved = id ? acctBalance(id) - (Number(a.start) || 0) : 0;
+          const start = want == null ? (Number(a.start) || 0) : Math.round((want - moved) * 100) / 100;
+          const next = { id: id || uuid(), name, icon: a.icon || "💵", start };
           const raw = st.settings.accounts && st.settings.accounts.length ? st.settings.accounts : DEF_ACCTS;
           st.settings.accounts = id ? raw.map(x => x.id === id ? next : x) : [...raw, next];
           try { await saveSettings(); } catch (_) { return xErr(netMsg()); }

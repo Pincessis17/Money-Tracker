@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "76"; // set by tools/bump.sh
+  const BUILD = "77"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -1491,9 +1491,49 @@
         '<button type="button" class="iconb scx" data-sc="skip" aria-label="Not now">✕</button></div>' +
         '<div class="scbtns"><button type="button" class="btn primary" data-sc="profile">Set up my profile</button></div></section>');
     }
+    if (st.key) out.push(...potCards());
     $("setupCards").innerHTML = out.join("");
   }
+  // Monday for weekly money, and the start of a month for money still left in a plan.
+  function potSeen(k) { try { return localStorage.getItem("mm-seen-" + k) === "1"; } catch (_) { return false; } }
+  function markPotSeen(k) { try { localStorage.setItem("mm-seen-" + k, "1"); } catch (_) {} }
+  function potCards() {
+    const out = [], t = today(), d = (a, b) => rangeLabel(a, b);
+    const ic = '<span class="scic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></span>';
+    for (const x of st.plans.filter(p => isPeriod(p) && p.repeat === "weekly")) {
+      const w = planWindow(x);
+      if (w.status !== "active" || weekIdx(x, w.s) < 1 || dayDiff(w.s, t) > 2) continue;
+      const k = "wk-" + x.id + "-" + w.s; if (potSeen(k)) continue;
+      const prev = { s: shiftDay(w.s, -7), e: shiftDay(w.e, -7) }, spent = planSpent(x, prev), left = x.amount - spent;
+      const last = left > 0.005 ? "<b class=\"num\">" + esc(money(left)) + "</b> " + esc(T("was left from last week. It's back in your free money."))
+        : left < -0.005 ? esc(T("Last week you spent")) + " <b class=\"num\">" + esc(money(spent)) + "</b>, " + esc(money(-left)) + " " + esc(T("more than planned. The extra came from your free money."))
+        : esc(T("You used all of last week's money."));
+      const lastWk = x.weeks > 0 && weekIdx(x, w.s) === x.weeks - 1;
+      out.push('<section class="card setupcard" aria-labelledby="pc' + esc(x.id) + '"><div class="schead">' + ic + '<div><b id="pc' + esc(x.id) + '">' + esc(T("New week for")) + " " + esc(x.category) + '</b>' +
+        '<p class="sub">' + last + '</p><p class="sub"><b class="num">' + esc(money(x.amount)) + '</b> ' + esc(T("set aside for this week")) + " (" + esc(d(w.s, w.e)) + ")." + (lastWk ? " " + esc(T("This is the last week.")) : "") + '</p></div></div>' +
+        '<div class="scbtns"><button type="button" class="btn" data-pc="edit" data-id="' + esc(x.id) + '">' + esc(T("Change amount")) + '</button><button type="button" class="btn primary" data-pc="ok" data-k="' + esc(k) + '">OK</button></div></section>');
+    }
+    if (Number(t.slice(8)) <= 7) {
+      for (const x of st.plans.filter(p => !isPeriod(p) && !p.done && (p.created_at || "").slice(0, 7) < t.slice(0, 7))) {
+        const left = planLeft(x); if (!(left > 0)) continue;
+        const k = "pm-" + x.id + "-" + t.slice(0, 7); if (potSeen(k)) continue;
+        out.push('<section class="card setupcard" aria-labelledby="pm' + esc(x.id) + '"><div class="schead">' + ic + '<div><b id="pm' + esc(x.id) + '">' + esc(x.title) + ": " + esc(money(left)) + " " + esc(T("left")) + '</b>' +
+          '<p class="sub">' + esc(T("A new month has started. Keep this money set aside, top it up, or move it to Free to spend.")) + '</p></div></div>' +
+          '<div class="scbtns"><button type="button" class="btn" data-pc="keep" data-k="' + esc(k) + '">' + esc(T("Keep it")) + '</button><button type="button" class="btn" data-pc="top" data-id="' + esc(x.id) + '">' + esc(T("Top up")) + '</button><button type="button" class="btn primary" data-pc="free" data-id="' + esc(x.id) + '" data-k="' + esc(k) + '">' + esc(T("Move to Free to spend")) + '</button></div></section>');
+      }
+    }
+    return out;
+  }
   $("setupCards").addEventListener("click", async e => {
+    const c = e.target.closest("[data-pc]");
+    if (c) {
+      const a = c.dataset.pc, x = c.dataset.id && st.plans.find(p => p.id === c.dataset.id);
+      if (a === "ok" || a === "keep") { markPotSeen(c.dataset.k); renderSetupCards(); }
+      else if (a === "edit" && x) openBudget({ plan: x });
+      else if (a === "top" && x) { openPlan(x); $("pTopRow").classList.remove("hidden"); setTimeout(() => $("pTopAmt").focus(), 50); }
+      else if (a === "free" && x) { try { await potToFree(x.id); markPotSeen(c.dataset.k); render(); } catch (_) { toast("Couldn't save. Check your connection."); } }
+      return;
+    }
     const b = e.target.closest("[data-sc]"); if (!b) return;
     const a = b.dataset.sc;
     if (a === "show") { rcodeShown = true; renderSetupCards(); }
@@ -2673,7 +2713,7 @@
     });
     for (const x of st.plans.filter(isPeriod)) {
       const w = planWindow(x), spent = w.status === "upcoming" ? 0 : planSpent(x, w), left = x.amount - spent;
-      const when = x.repeat === "weekly" ? "Every week · " + rangeLabel(w.s, w.e) : rangeLabel(w.s, w.e);
+      const when = x.repeat === "weekly" ? "Every week · " + rangeLabel(w.s, w.e) + " · " + weeksLeftText(x) : rangeLabel(w.s, w.e);
       const custom = x.title && x.title !== x.category + " limit" && !/ · /.test(x.title);
       rows.push({ key: "p:" + x.id, cat: x.category, name: custom ? x.title : x.category, start: w.s, limit: x.amount, spent, left, pct: x.amount > 0 ? spent / x.amount : 0, when, daysLeft: w.status === "active" ? dayDiff(today(), w.e) + 1 : 0, status: w.status });
     }
@@ -2722,7 +2762,13 @@
     else if (be.mode === "dates") { const a = $("lStart").value, z = $("lEnd").value; if (a && z && z >= a) days = dayDiff(a, z) + 1; }
     document.querySelectorAll("#lQuick .chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.s === $("lStart").value && c.dataset.e === $("lEnd").value)));
     $("lHint").textContent = be.mode === "month" ? "Starts fresh on the 1st of every month." :
-      days ? days + (days === 1 ? " day" : " days") + (amt > 0 ? " · about " + money(amt / days) + " a day" : "") + (be.mode === "week" ? " · starts again every Monday" : "") : "";
+      days ? days + (days === 1 ? " day" : " days") + (amt > 0 ? " · about " + money(amt / days) + " a day" : "") + (be.mode === "week" ? weeksHint() : "") : "";
+  }
+  function weeksHint() {
+    const n = parseInt($("lWeeks").value, 10);
+    if (!(n > 0)) return " · " + T("set aside again every Monday until you stop it");
+    const last = shiftDay(weekMonday(today()), 7 * (n - 1) + be.weekLen - 1);
+    return " · " + (n === 1 ? T("this week only") : T("for") + " " + n + " " + T("weeks") + ", " + T("last day") + " " + new Date(last + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
   }
   // opts: null (new), { cat } (a monthly limit) or { plan } (a weekly or specific-days limit)
   function openBudget(opts) {
@@ -2730,6 +2776,7 @@
     be.cat = cat || null; be.existing = !!opts; be.planId = p ? p.id : null; be.origCat = cat || null;
     be.origMode = !opts ? null : p ? (p.repeat === "weekly" ? "week" : "dates") : "month";
     be.weekLen = p && p.repeat === "weekly" ? dayDiff(p.start_date, p.end_date) + 1 : 7;
+    $("lWeeks").value = p && p.repeat === "weekly" && p.weeks > 0 ? String(Math.max(1, p.weeks - weekIdx(p, planWindow(p).s))) : "";
     $("bNewRow").classList.add("hidden"); $("bNewCat").value = "";
     $("budTitle").textContent = opts ? "Edit " + cat + " limit" : "New spending limit";
     $("bAmt").value = p ? String(p.amount) : cat ? String((st.settings.budgets || {})[cat]) : "";
@@ -2753,7 +2800,7 @@
   $("lKind").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) setLimitMode(b.dataset.k); });
   $("lWeekDays").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (b) { be.weekLen = Number(b.dataset.w); setLimitMode("week"); } });
   $("lQuick").addEventListener("click", e => { const b = e.target.closest("[data-s]"); if (!b) return; $("lStart").value = b.dataset.s; $("lEnd").value = b.dataset.e; limitHint(); });
-  ["lStart", "lEnd", "bAmt"].forEach(id => $(id).addEventListener("input", limitHint));
+  ["lStart", "lEnd", "bAmt", "lWeeks"].forEach(id => $(id).addEventListener("input", limitHint));
   $("bCancel").addEventListener("click", closeBudget);
   $("budOv").addEventListener("click", e => { if (e.target === $("budOv")) closeBudget(); });
   $("bChips").addEventListener("click", e => {
@@ -2790,7 +2837,11 @@
         if (be.planId) { const { error } = await delRow("plans", be.planId); if (error) throw error; st.plans = st.plans.filter(x => x.id !== be.planId); }
       } else {
         const prev = be.planId ? st.plans.find(x => x.id === be.planId) : null;
+        // Keep a weekly limit's first week when only the amount or the number of weeks changes.
+        if (be.mode === "week" && prev && prev.repeat === "weekly" && dayDiff(prev.start_date, prev.end_date) + 1 === be.weekLen) { s0 = prev.start_date; e0 = prev.end_date; }
+        const nW = parseInt($("lWeeks").value, 10);
         const row = { title: (be.cat + " limit").slice(0, 80), amount: amt, category: be.cat, due_date: null, start_date: s0, end_date: e0, repeat: be.mode === "week" ? "weekly" : "none" };
+        if (be.mode === "week") row.weeks = nW > 0 ? weekIdx({ start_date: s0 }, weekMonday(today()) > s0 ? weekMonday(today()) : s0) + nW : null;
         const saved = prev ? { ...prev, ...row } : { ...row, id: uuid(), done: false, paid_tx_id: null, done_at: null, created_at: new Date().toISOString() };
         await putEnc("plans", saved);
         st.plans = prev ? st.plans.map(x => x.id === prev.id ? saved : x) : [...st.plans, saved];
@@ -3041,12 +3092,31 @@
         if (dayDiff(ss, ref) > len) ss = shiftDay(ss, 7);
         s = ss; e = shiftDay(ss, len);
       }
+      // A set number of weeks: after the last one it stays ended.
+      if (x.weeks > 0 && weekIdx(x, s) >= x.weeks) { s = shiftDay(x.start_date, 7 * (x.weeks - 1)); e = shiftDay(s, len); }
     }
     return { s, e, status: ref < s ? "upcoming" : ref > e ? "ended" : "active" };
   }
-  function planSpent(x, w) { return st.txs.filter(t => t.type !== "income" && t.category === x.category && t.date >= w.s && t.date <= w.e).reduce((a, t) => a + t.amount, 0); }
+  function weekIdx(x, s) { return Math.round(dayDiff(x.start_date, s) / 7); }
+  // "3 more weeks", for a weekly plan.
+  function weeksLeftText(x) {
+    const w = planWindow(x), i = weekIdx(x, w.s);
+    if (x.weeks > 0) { const n = x.weeks - i - 1; return w.status === "ended" ? T("Finished") : n > 0 ? n + " " + T(n === 1 ? "more week" : "more weeks") : T("last week"); }
+    let n = 0; while (shiftDay(w.s, 7 * (n + 1)).slice(0, 7) === today().slice(0, 7)) n++;
+    return T("until you stop it") + (n ? " · " + n + " " + T(n === 1 ? "more week this month" : "more weeks this month") : "");
+  }
+  // Which set-aside money an expense was taken from: t.from is a plan id, "" = free money.
+  // Older entries have no t.from: they count toward a time-period plan of the same category.
+  function fromPlan(t, x) { return t.type !== "income" && (t.from === x.id || (t.from == null && isPeriod(x) && t.category === x.category)); }
+  function planSpent(x, w) { return st.txs.filter(t => fromPlan(t, x) && t.date >= w.s && t.date <= w.e).reduce((a, t) => a + t.amount, 0); }
+  function potSpent(x) { return st.txs.filter(t => t.type !== "income" && t.from === x.id).reduce((a, t) => a + t.amount, 0); }
+  function potName(x) {
+    if (!isPeriod(x)) return x.title;
+    const custom = x.title && x.title !== x.category + " limit" && !/ · /.test(x.title);
+    return custom ? x.title : x.repeat === "weekly" ? x.category + " · " + T("this week") : x.category;
+  }
   function planLeft(x) {
-    if (!isPeriod(x)) return x.done ? 0 : x.amount;
+    if (!isPeriod(x)) return x.done ? 0 : Math.max(0, x.amount - potSpent(x));
     const w = planWindow(x);
     return w.status === "ended" ? 0 : Math.max(0, x.amount - planSpent(x, w));
   }
@@ -3069,10 +3139,14 @@
   }
   function planRow(x, withTick) {
     if (isPeriod(x)) return periodRow(x);
+    // Money spent from it bit by bit shows what's left, with a bar.
+    const used = potSpent(x), part = !x.done && used > 0;
+    const left = Math.max(0, x.amount - used), pct = x.amount > 0 ? Math.min(100, used / x.amount * 100) : 0;
     return '<div class="plan' + (x.done ? " done" : "") + '">' +
       (withTick ? '<button type="button" class="tick" data-tick="' + esc(x.id) + '" aria-label="' + (x.done ? "Mark not paid: " : "Mark paid: ") + esc(x.title) + '">✓</button>' : catDot(x.category, "expense")) +
-      '<button type="button" class="body" data-plan="' + esc(x.id) + '"><div class="t1">' + esc(x.title) + '</div><div class="t2">' + esc(x.category) + (x.done ? " · paid" : dueText(x)) + '</div></button>' +
-      '<span class="amt num">' + esc(money(x.amount)) + '</span>' + '<button type="button" class="iconb" data-pkill="' + esc(x.id) + '" aria-label="Delete plan ' + esc(x.title) + '">' + BIN + '</button>' + '</div>';
+      '<button type="button" class="body" data-plan="' + esc(x.id) + '"><div class="t1">' + esc(x.title) + '</div><div class="t2">' + esc(x.category) + (x.done ? " · " + (used > 0 && used < x.amount - 0.005 ? T("finished") : T("paid")) : dueText(x)) + '</div></button>' +
+      '<span class="amt num">' + (part ? '<span style="color:var(--good)">' + esc(money(left)) + '</span> ' + esc(T("left")) : esc(money(x.amount))) + '</span>' + '<button type="button" class="iconb" data-pkill="' + esc(x.id) + '" aria-label="Delete plan ' + esc(x.title) + '">' + BIN + '</button>' +
+      (part ? '<div class="pextra"><div class="bar"><i style="width:' + Math.max(2, pct) + '%;background:var(--good)"></i></div><span class="sub">' + esc(money(used)) + " " + esc(T("of")) + " " + esc(money(x.amount)) + " " + esc(T("used")) + '</span></div>' : "") + '</div>';
   }
   function periodRow(x) {
     const w = planWindow(x), spent = planSpent(x, w), left = x.amount - spent, ended = w.status === "ended";
@@ -3133,8 +3207,8 @@
       const x = st.plans.find(p => p.id === tick.dataset.tick); if (!x) return;
       if (!x.done) {
         // Paying a plan = logging the expense, so the money isn't counted as free again.
-        openEntry({ type: "expense", category: x.category, planId: x.id });
-        $("fAmt").value = x.amount.toFixed(2); $("fNote").value = x.title;
+        openEntry({ type: "expense", category: x.category, from: x.id, fromTouched: true });
+        $("fAmt").value = planLeft(x).toFixed(2); $("fNote").value = x.title; renderPlanPick();
         return;
       }
       const tx = x.paid_tx_id && st.txs.find(t => t.id === x.paid_tx_id);
@@ -3217,11 +3291,45 @@
     $("pErr").textContent = "";
     $("pDel").classList.toggle("hidden", !x);
     $("pUndo").classList.toggle("hidden", !(x && x.done && !isPeriod(x)));
+    renderPot(x);
     renderPlanChips();
     $("planOv").classList.add("open");
     if (!x) setTimeout(() => $("pTitle").focus(), 50);
   }
   function closePlan() { $("planOv").classList.remove("open"); }
+  // Money left in a one-payment plan: top it up, or give the rest back to Free to spend.
+  function renderPot(x) {
+    const show = !!(x && !isPeriod(x) && !x.done);
+    $("pPot").classList.toggle("hidden", !show); $("pTopRow").classList.add("hidden"); $("pTopAmt").value = "";
+    if (!show) return;
+    const used = potSpent(x), left = planLeft(x);
+    $("pPotInfo").innerHTML = '<b class="num">' + esc(money(left)) + '</b> ' + esc(T("left")) + (used > 0 ? " · " + esc(T("used")) + " " + esc(money(used)) : "");
+    $("pFree").textContent = T("Move") + " " + money(left) + " " + T("to Free to spend");
+    $("pFree").classList.toggle("hidden", !(left > 0));
+  }
+  $("pTop").addEventListener("click", () => { $("pTopRow").classList.toggle("hidden"); $("pTopAmt").focus(); });
+  async function topUp(id, add) {
+    const x = st.plans.find(p => p.id === id); if (!x || !(add > 0)) return false;
+    const next = { ...x, amount: Math.round((x.amount + add) * 100) / 100 };
+    await putEnc("plans", next); st.plans = st.plans.map(p => p.id === id ? next : p);
+    return next;
+  }
+  $("pTopAdd").addEventListener("click", async () => {
+    const add = parseFloat(String($("pTopAmt").value).replace(/[^0-9.]/g, ""));
+    if (!(add > 0)) { $("pErr").textContent = T("Enter an amount above zero."); $("pTopAmt").focus(); return; }
+    try { const n = await topUp(pe.id, add); $("pAmt").value = String(n.amount); renderPot(n); render(); toast(T("Added") + " " + money(add) + " · " + money(planLeft(n)) + " " + T("left")); }
+    catch (_) { $("pErr").textContent = "Couldn't save. Try again."; }
+  });
+  $("pTopAmt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("pTopAdd").click(); } });
+  async function potToFree(id) {
+    const x = st.plans.find(p => p.id === id); if (!x) return;
+    const left = planLeft(x);
+    await setPlanDone(id, true);
+    toast(money(left) + " " + T("moved to Free to spend"));
+  }
+  $("pFree").addEventListener("click", async () => {
+    try { await potToFree(pe.id); closePlan(); render(); } catch (_) { $("pErr").textContent = "Couldn't save. Try again."; }
+  });
   $("addPlan").addEventListener("click", () => openPlan(null));
   $("pCancel").addEventListener("click", closePlan);
   $("planOv").addEventListener("click", e => { if (e.target === $("planOv")) closePlan(); });
@@ -3277,31 +3385,59 @@
   $("remOk").addEventListener("click", () => $("remOv").classList.remove("open"));
   $("remOv").addEventListener("click", e => { if (e.target === $("remOv")) $("remOv").classList.remove("open"); });
 
-  /* linking an expense to a plan */
+  /* ---------- which money an expense comes out of ---------- */
+  // Set-aside money that can pay for this expense on its date: running time-period plans, and one-payment plans with money left.
+  function potsFor(date) {
+    const orig = ed.id ? st.txs.find(t => t.id === ed.id) : null;
+    return sortPlans(st.plans.filter(x => {
+      if (x.id === ed.from) return true;
+      if (x.done) return false;
+      if (isPeriod(x)) return planWindow(x, date).status === "active";
+      return potLeftFor(x, orig) > 0;
+    }));
+  }
+  // What is left in it, not counting the entry being edited.
+  function potLeftFor(x, orig) {
+    const back = orig && orig.type !== "income" && fromPlan(orig, x) ? orig.amount : 0;
+    if (isPeriod(x)) { const w = planWindow(x, $("fDate").value || today()); return x.amount - planSpent(x, w) + back; }
+    return x.amount - potSpent(x) + back;
+  }
+  // The likely choice: a running limit for this category, then a one-payment plan for it, else free money.
+  function guessFrom() {
+    if (ed.type !== "expense" || !ed.category) return "";
+    const pots = potsFor($("fDate").value || today()).filter(x => x.category === ed.category && !x.done);
+    const p = pots.find(isPeriod) || pots.find(x => !isPeriod(x));
+    return p ? p.id : "";
+  }
   function renderPlanPick() {
-    const linked = ed.id ? st.plans.find(x => x.paid_tx_id === ed.id) : null;
-    const list = sortPlans(openPlans()).filter(x => !isPeriod(x));
-    if (linked && !list.includes(linked)) list.unshift(linked);
-    const show = ed.type === "expense" && list.length > 0;
-    $("planPick").classList.toggle("hidden", !show);
-    if (!show) return;
-    $("planChips").innerHTML = list.map(x => '<button type="button" class="chip" data-p="' + esc(x.id) + '" aria-pressed="' + (x.id === ed.planId) + '">' + esc(x.title) + ' · <span class="num">' + esc(money(x.amount)) + '</span></button>').join("");
+    const show = ed.type === "expense";
+    if (show && !ed.fromTouched) ed.from = guessFrom();
+    const pots = show ? potsFor($("fDate").value || today()) : [];
+    $("planPick").classList.toggle("hidden", !show || !pots.length);
+    if (!show || !pots.length) return;
+    const orig = ed.id ? st.txs.find(t => t.id === ed.id) : null;
+    const amt = parseFloat(String($("fAmt").value).replace(/[^0-9.]/g, "")) || 0;
+    const home$ = ed.ccy && ed.ccy !== home() ? amt * (ed.origRate || entryRate(ed.ccy, "expense") || 0) : amt;
+    $("planChips").innerHTML = pots.map(x => '<button type="button" class="chip" data-p="' + esc(x.id) + '" aria-pressed="' + (x.id === ed.from) + '">' + esc(potName(x)) + ' · <span class="num">' + esc(money(Math.max(0, potLeftFor(x, orig)))) + '</span></button>').join("") +
+      '<button type="button" class="chip" data-p="" aria-pressed="' + (!ed.from) + '">' + esc(T("Free to spend")) + '</button>';
+    const x = ed.from && st.plans.find(p => p.id === ed.from);
+    let hint = "";
+    if (x) {
+      const left = potLeftFor(x, orig), after = left - home$;
+      hint = esc(potName(x)) + ": <b class=\"num\">" + esc(money(Math.max(0, left))) + "</b> " + esc(T("left")) + (home$ > 0 ? (after >= 0 ? " → <b class=\"num\">" + esc(money(after)) + "</b> " + esc(T("after this")) + ". " + esc(T("Free to spend doesn't change.")) : ". <b style=\"color:var(--expense)\">" + esc(money(-after)) + "</b> " + esc(T("more than that, so the extra comes from your free money.")) ) : "");
+    } else hint = esc(T("This comes out of your free money."));
+    $("fromHint").innerHTML = hint;
   }
   $("planChips").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    if (ed.planId === b.dataset.p) { ed.planId = null; renderPlanPick(); return; }
-    ed.planId = b.dataset.p;
-    const x = st.plans.find(p => p.id === ed.planId);
-    if (x) {
-      if (!$("fAmt").value) $("fAmt").value = x.amount.toFixed(2);
-      if (!$("fNote").value) $("fNote").value = x.title;
-      if (!ed.category) { ed.category = x.category; renderChips(); }
-    }
+    const b = e.target.closest("[data-p]"); if (!b) return;
+    ed.from = b.dataset.p; ed.fromTouched = true;
     renderPlanPick();
   });
+  $("fAmt").addEventListener("input", () => { if (ed.type === "expense") renderPlanPick(); });
+  $("fDate").addEventListener("change", () => { if (ed.type === "expense") renderPlanPick(); });
 
   /* ---------- entry sheet ---------- */
-  const ed = { planId: null, id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, abort: null, fromReceipt: false };
+  const ed = { from: "", fromTouched: false, id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, abort: null, fromReceipt: false };
 
   // Amounts typed in another currency (on a trip): saved in the home currency, with the original kept.
   function entryRate(c, type) {
@@ -3324,9 +3460,14 @@
   $("fCcy").addEventListener("click", () => openCcy({ pick: c => { if (c !== ed.ccy) ed.origRate = null; ed.ccy = c; syncCcy(); } }));
 
   function openEntry(opts) {
-    Object.assign(ed, { planId: null, id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, fromReceipt: false }, opts || {});
+    Object.assign(ed, { id: null, type: "expense", category: null, receiptBlob: null, receiptPath: null, suggested: null, fromReceipt: false, from: "", fromTouched: false }, opts || {});
     const t = opts && opts.tx;
-    if (t) { Object.assign(ed, { id: t.id, type: t.type, category: t.category, receiptPath: t.receipt_path || null }); const lp = st.plans.find(x => x.paid_tx_id === t.id); ed.planId = lp ? lp.id : null; }
+    if (t) {
+      Object.assign(ed, { id: t.id, type: t.type, category: t.category, receiptPath: t.receipt_path || null, fromTouched: true });
+      // Older entries: the plan they paid, or a running limit of their category.
+      const lp = st.plans.find(x => x.paid_tx_id === t.id), lim = t.from == null && t.type !== "income" ? st.plans.find(x => isPeriod(x) && x.category === t.category && planWindow(x, t.date).status === "active") : null;
+      ed.from = t.from != null ? t.from : lp ? lp.id : lim ? lim.id : "";
+    }
     $("entryTitle").textContent = t ? "Edit entry" : ed.fromReceipt ? "New receipt" : ed.type === "income" ? "Money in" : "New expense";
     ed.ccy = t && t.orig ? t.orig.ccy : home(); ed.origRate = t && t.orig ? t.orig.rate : null;
     ed.acct = t ? (t.acct || "") : (st.settings.lastAcct || ""); renderAcctChips();
@@ -3367,14 +3508,15 @@
       (c === ed.suggested && c !== ed.category ? '<span class="sugg">suggested</span>' : "") + '</button>').join("") +
       '<button type="button" class="chip add" id="chipAdd">+ New</button>';
     updateBudgetHint();
+    if (ed.type === "expense" && $("entryOv").classList.contains("open")) renderPlanPick();
   }
 
   $("fDate").addEventListener("change", () => { if (ed.repeat) syncRepeat(); });
-  $("typeToggle").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (ed.type !== b.dataset.t) { ed.type = b.dataset.t; ed.category = null; ed.suggested = null; if (ed.type === "income") ed.planId = null; syncType(); if (ed.ccy !== home()) syncCcy(); } });
+  $("typeToggle").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (ed.type !== b.dataset.t) { ed.type = b.dataset.t; ed.category = null; ed.suggested = null; ed.from = ""; ed.fromTouched = false; syncType(); if (ed.ccy !== home()) syncCcy(); } });
   $("chips").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "chipAdd") { $("newCatRow").classList.remove("hidden"); $("newCat").focus(); return; }
-    ed.category = b.dataset.c; $("fErr").textContent = ""; renderChips();
+    ed.category = b.dataset.c; $("fErr").textContent = ""; renderChips(); renderPlanPick();
   });
   async function addCategory() {
     const name = $("newCat").value.trim().slice(0, 40); if (!name) return;
@@ -3384,7 +3526,7 @@
       try { await saveSettings(); } catch (e) { toast("Couldn't save the new category"); }
     }
     ed.category = st.settings[key].find(c => c.toLowerCase() === name.toLowerCase());
-    $("newCat").value = ""; $("newCatRow").classList.add("hidden"); renderChips();
+    $("newCat").value = ""; $("newCatRow").classList.add("hidden"); renderChips(); renderPlanPick();
   }
   $("newCatAdd").addEventListener("click", addCategory);
   $("newCat").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } });
@@ -3414,6 +3556,7 @@
       }
       const row = { type: ed.type, amount: Math.round(homeAmt * 100) / 100, category: ed.category, note: $("fNote").value.trim().slice(0, 120), date: $("fDate").value, receipt_path };
       if (orig) row.orig = orig;
+      if (row.type === "expense") row.from = ed.from && st.plans.some(x => x.id === ed.from) ? ed.from : "";
       if (ed.acct && accts().some(a => a.id === ed.acct)) { row.acct = ed.acct; if (st.settings.lastAcct !== ed.acct) { st.settings.lastAcct = ed.acct; saveSettings().catch(() => {}); } }
       const prevTx = ed.id ? st.txs.find(t => t.id === ed.id) : null;
       let rule = null;
@@ -3424,13 +3567,17 @@
       markActive();
       if (rule) { reps().push(rule); saveSettings().then(() => runRepeats()).catch(() => {}); }
       st.txs = ed.id ? st.txs.map(t => t.id === ed.id ? saved : t) : [saved, ...st.txs];
-      const wasEdit = !!ed.id, planId = saved.type === "expense" ? ed.planId : null;
+      const wasEdit = !!ed.id;
+      // A one-payment plan is paid once everything set aside in it has been spent.
+      const pot = saved.from ? st.plans.find(x => x.id === saved.from) : null;
+      const planId = pot && !isPeriod(pot) && potSpent(pot) >= pot.amount - 0.005 ? pot.id : null;
       const prevPlan = st.plans.find(x => x.paid_tx_id === saved.id);
       let planMsg = "";
       try {
         if (prevPlan && prevPlan.id !== planId) await setPlanDone(prevPlan.id, false);
-        if (planId && (!prevPlan || prevPlan.id !== planId)) { await setPlanDone(planId, true, saved.id); planMsg = " · plan paid"; }
+        if (planId && (!prevPlan || prevPlan.id !== planId)) { await setPlanDone(planId, true, saved.id); planMsg = " · " + T("plan paid"); }
       } catch (_) { planMsg = " · couldn't tick off the plan"; }
+      if (!planMsg && pot) planMsg = " · " + money(planLeft(pot)) + " " + T("left in") + " " + potName(pot);
       closeEntry();
       if (saved.date.slice(0, 7) !== st.month) st.month = saved.date.slice(0, 7);
       render();
@@ -3438,7 +3585,7 @@
       else {
         const bs = saved.type === "expense" ? budgetState(saved.category, saved.date.slice(0, 7)) : null;
         const bMsg = bs ? (bs.left >= 0 ? " · " + money(bs.left) + " left in budget" : " · over budget by " + money(-bs.left)) : "";
-        toast((wasEdit ? "Updated" : (saved.type === "income" ? "Money in added" : "Expense added") + " · " + saved.category) + (bMsg || planMsg));
+        toast((wasEdit ? "Updated" : (saved.type === "income" ? "Money in added" : "Expense added") + " · " + saved.category) + (planMsg || bMsg));
       }
     } catch (err) {
       $("fErr").textContent = /fetch|network/i.test((err && err.message) || "") ? netMsg() : "Couldn't save. Try again.";

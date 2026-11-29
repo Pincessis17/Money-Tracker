@@ -1,0 +1,116 @@
+// Set-aside money you spend from: one-payment plans used bit by bit, weekly limits that refill.
+const { test, expect, signedInFresh, addEntry } = require("./helpers");
+
+async function newPlan(page, { title, amount, cat }) {
+  await page.click('[data-tab="plans"]');
+  await page.click("#addPlan");
+  await page.fill("#pTitle", title); await page.fill("#pAmt", String(amount));
+  await page.click(`#pChips [data-c="${cat}"]`);
+  await page.click("#pSave");
+  await expect(page.locator("#planOv")).not.toHaveClass(/open/);
+}
+async function weeklyLimit(page, { cat, amount, weeks }) {
+  await page.click('[data-tab="plans"]');
+  await page.click("#addBudget");
+  await page.click(`#bChips [data-c="${cat}"]`);
+  await page.click('#lKind [data-k="week"]');
+  await page.click('#lWeekDays [data-w="7"]');
+  await page.fill("#bAmt", String(amount));
+  if (weeks) await page.fill("#lWeeks", String(weeks));
+  await page.click("#bSave");
+  await expect(page.locator("#budOv")).not.toHaveClass(/open/);
+}
+async function spend(page, { amount, cat, from }) {
+  await page.click('[data-tab="home"]');
+  await page.locator('[data-q="addOut"]').first().click();
+  await page.fill("#fAmt", String(amount)); await page.fill("#fNote", "test");
+  await page.click(`#chips [data-c="${cat}"]`);
+  if (from !== undefined) await page.locator("#planChips [data-p]").filter({ hasText: from }).click();
+  await page.click("#saveBtn");
+  await expect(page.locator("#entryOv")).not.toHaveClass(/open/);
+}
+
+test("spending from set-aside money doesn't take it off Free to spend twice", async ({ page }) => {
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
+  await newPlan(page, { title: "Other expenses", amount: 2000, cat: "Other" });
+  await page.click('[data-tab="home"]');
+  await expect(page.locator("#freeAmt")).toContainText("8,000");
+  // A transport expense paid out of "Other expenses": its category stays Transport.
+  await page.locator('[data-q="addOut"]').first().click();
+  await page.fill("#fAmt", "500"); await page.click('#chips [data-c="Transport"]');
+  await expect(page.locator('#planChips [data-p=""]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#planChips [data-p]").filter({ hasText: "Other expenses" }).click();
+  await expect(page.locator("#fromHint")).toContainText("1,500.00");
+  await page.click("#saveBtn");
+  await expect(page.locator("#freeAmt")).toContainText("8,000");
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("1,500.00");
+  await expect(page.locator("#planList")).toContainText("left");
+  // Top it up, then give what's left back.
+  await page.locator("#planList [data-plan]").first().click();
+  await page.click("#pTop"); await page.fill("#pTopAmt", "500"); await page.click("#pTopAdd");
+  await expect(page.locator("#pPotInfo")).toContainText("2,000.00");
+  await page.click("#pFree");
+  await page.click('[data-tab="home"]');
+  await expect(page.locator("#freeAmt")).toContainText("9,500");
+});
+
+test("a whole plan spent bit by bit is paid off", async ({ page }) => {
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 5000, note: "Pay" });
+  await newPlan(page, { title: "Emtel bill", amount: 600, cat: "Bills & phone" });
+  await spend(page, { amount: 400, cat: "Bills & phone" }); // picked for you: same category
+  await expect(page.locator("#freeAmt")).toContainText("4,400");
+  await spend(page, { amount: 200, cat: "Bills & phone" });
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planSum")).toContainText("Everything set aside has been paid");
+  await page.click('[data-tab="home"]');
+  await expect(page.locator("#freeAmt")).toContainText("4,400");
+});
+
+test("weekly money: set aside, spent from, other spending comes from free money", async ({ page }) => {
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
+  await weeklyLimit(page, { cat: "Transport", amount: 800, weeks: 4 });
+  await expect(page.locator("#budgetList")).toContainText("3 more weeks");
+  await page.click('[data-tab="home"]');
+  await expect(page.locator("#freeAmt")).toContainText("9,200");
+  await page.locator('[data-q="addOut"]').first().click();
+  await page.fill("#fAmt", "300"); await page.click('#chips [data-c="Transport"]');
+  await expect(page.locator("#planChips [aria-pressed=true]")).toContainText("Transport");
+  await expect(page.locator("#fromHint")).toContainText("500.00");
+  await page.click("#saveBtn");
+  await expect(page.locator("#freeAmt")).toContainText("9,200");
+  await spend(page, { amount: 100, cat: "Groceries" });
+  await expect(page.locator("#freeAmt")).toContainText("9,100");
+  // A transport expense paid from free money on purpose doesn't use the week's money.
+  await spend(page, { amount: 50, cat: "Transport", from: "Free to spend" });
+  await expect(page.locator("#freeAmt")).toContainText("9,050");
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#budgetList")).toContainText("500.00");
+});
+
+test("weekly money with no end says it keeps going", async ({ page }) => {
+  await signedInFresh(page);
+  await weeklyLimit(page, { cat: "Transport", amount: 800 });
+  await expect(page.locator("#budgetList")).toContainText("until you stop it");
+});
+
+test("on Monday the week's money refills and last week's change goes back", async ({ page }) => {
+  // A Wednesday, then the next Tuesday.
+  const wed = new Date(); wed.setDate(wed.getDate() + ((3 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0);
+  await page.clock.install({ time: wed });
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
+  await weeklyLimit(page, { cat: "Transport", amount: 800 });
+  await spend(page, { amount: 600, cat: "Transport" });
+  const tue = new Date(wed); tue.setDate(wed.getDate() + 6);
+  await page.clock.setSystemTime(tue);
+  await page.reload();
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await expect(page.locator("#setupCards")).toContainText("New week for Transport");
+  await expect(page.locator("#setupCards")).toContainText("200.00 was left from last week");
+  await page.click('#setupCards [data-pc="ok"]');
+  await expect(page.locator("#setupCards")).not.toContainText("New week for Transport");
+});

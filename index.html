@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=76">
+<link rel="stylesheet" href="style.css?v=77">
 <script>try{var t=localStorage.getItem("mm-theme");if(["sky","blush","emerald","ember","midnight","onyx"].indexOf(t)>-1)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="signedout">
@@ -336,13 +336,13 @@
     <div class="fconv hidden" id="fConv"></div>
     <div class="field"><label for="fNote" id="fNoteLbl">Where / what</label><input id="fNote" placeholder="e.g. Winners supermarket" autocomplete="off"></div>
     <div id="acctRow"><div class="ask" id="acctLbl" style="margin-bottom:8px">Paid with</div><div class="chips" id="acctChips"></div></div>
-    <div id="planPick" class="hidden"><div class="ask" style="margin-bottom:8px">Is this paying for one of your plans?</div><div class="chips" id="planChips"></div></div>
     <div class="ask" id="askLbl">What does this fall under?</div>
     <div class="chips" id="chips"></div>
     <div class="row2 hidden" id="newCatRow" style="grid-template-columns:1fr auto">
       <input id="newCat" class="search" placeholder="New category name" aria-label="New category name">
       <button type="button" class="btn" id="newCatAdd" style="padding:8px 14px">Add</button>
     </div>
+    <div id="planPick" class="hidden"><div class="ask" style="margin-bottom:8px">Take this money from</div><div class="chips" id="planChips"></div><div class="sub" id="fromHint" style="margin-top:6px"></div></div>
     <div class="sub hidden" id="budgetHint"></div>
     <div id="repRow"><div class="ask" style="margin-bottom:8px">Does this repeat?</div>
       <div class="chips" id="repChips"><button type="button" class="chip" data-r="" aria-pressed="true">No</button><button type="button" class="chip" data-r="week" aria-pressed="false">Every week</button><button type="button" class="chip" data-r="month" aria-pressed="false">Every month</button></div>
@@ -526,7 +526,7 @@
 <div class="overlay" id="planOv" role="dialog" aria-modal="true" aria-labelledby="planTitle">
   <form class="sheet" id="planForm" novalidate>
     <h2 id="planTitle">New plan</h2>
-    <div class="sub">Keep money aside for a bill or something you're saving for, so it doesn't get spent on something else. Tick it when you pay.</div>
+    <div class="sub">Keep money aside for a bill or for spending like "Other expenses", so it doesn't get spent on something else. Spend from it bit by bit, or tick it when you pay it all.</div>
     <div class="field"><label for="pTitle">What it's for</label><input id="pTitle" placeholder="e.g. Rent for December, Mum's birthday gift" autocomplete="off" maxlength="80"></div>
     <div class="field"><label for="pAmt">Amount (<span class="curLbl">Rs</span>)</label><input id="pAmt" class="big" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
     <div class="ask">Category</div>
@@ -538,6 +538,11 @@
       <button type="button" data-k="period">A time period</button>
     </div>
     <div id="pOnce" class="field"><label for="pDue">Pay by (optional)</label><input id="pDue" type="date"></div>
+    <div id="pPot" class="hidden potbox">
+      <div class="sub" id="pPotInfo"></div>
+      <div class="scbtns"><button type="button" class="btn" id="pTop">Top up</button><button type="button" class="btn" id="pFree">Move to Free to spend</button></div>
+      <div class="newcat hidden" id="pTopRow"><input id="pTopAmt" class="search" inputmode="decimal" placeholder="Amount to add" aria-label="Amount to add"><button type="button" class="btn primary" id="pTopAdd">Add</button></div>
+    </div>
     <div id="pPeriod" class="hidden" style="display:grid;gap:10px">
       <div class="sub">Everything you spend in this category during these days counts toward the plan automatically.</div>
       <div class="chips" id="pQuick"></div>
@@ -578,7 +583,9 @@
     <div id="lWeek" class="hidden"><div class="chips" id="lWeekDays">
       <button type="button" class="chip" data-w="7">Mon – Sun</button>
       <button type="button" class="chip" data-w="5">Mon – Fri</button>
-    </div></div>
+    </div>
+    <div class="field" style="margin-top:10px"><label for="lWeeks">For how many weeks? (optional)</label><input id="lWeeks" inputmode="numeric" placeholder="Until I stop it" autocomplete="off" maxlength="3"></div>
+    </div>
     <div id="lDates" class="hidden" style="display:grid;gap:10px">
       <div class="chips" id="lQuick"></div>
       <div class="row2">
@@ -776,10 +783,10 @@
   <div class="wbskip">Tap to skip</div>
   <div class="wbbar"><i></i></div>
 </div>
-<script src="i18n.js?v=76"></script>
+<script src="i18n.js?v=77"></script>
 <script src="supabase.js"></script>
-<script src="config.js?v=76"></script>
-<script src="vault.js?v=76"></script>
-<script src="app.js?v=76"></script>
+<script src="config.js?v=77"></script>
+<script src="vault.js?v=77"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>

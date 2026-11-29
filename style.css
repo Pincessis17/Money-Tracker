@@ -1070,3 +1070,4 @@ button.bcard { cursor: pointer; transition: transform .15s; } button.bcard:activ
 .cardacts .btn svg { width: 20px; height: 20px; }
 #xSheet { grid-auto-rows: max-content; }
 .cardres2 .csic svg { stroke-width: 2.8; }
+.potbox { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--accent-soft); }

@@ -988,6 +988,14 @@ T = {
 "Is this for a plan?": ("Est-ce pour un plan ?", "Eski sa pou enn plan?"),
 "No plan": ("Aucun plan", "Pena plan"),
 "Keep track of cash and bank separately": ("Suivre séparément l'argent liquide et la banque", "Swiv kas ek labank separeman"),
+"Add more:": ("Ajouter :", "Azoute ankor:"),
+"Spending limit": ("Limite de dépenses", "Limit depans"),
+"Savings goal": ("Objectif d'épargne", "Lobzektif lepargn"),
+"Lent or borrowed": ("Prêté ou emprunté", "Prete ouswa prete"),
+"Checklist": ("Liste", "Lis"),
+"left this week": ("restants cette semaine", "reste sa semenn-la"),
+"over": ("de trop", "depase"),
+"saved": ("économisés", "ekonomize"),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

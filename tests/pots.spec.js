@@ -1,9 +1,9 @@
 // Set-aside money you spend from: one-payment plans used bit by bit, weekly limits that refill.
-const { test, expect, signedInFresh, addEntry } = require("./helpers");
+const { test, expect, signedInFresh, addEntry } = require("./helpers"); const { startPlan } = require("./helpers");
 
 async function newPlan(page, { title, amount, cat }) {
   await page.click('[data-tab="plans"]');
-  await page.click("#addPlan");
+  await startPlan(page, "addPlan");
   await page.fill("#pTitle", title); await page.fill("#pAmt", String(amount));
   await page.click(`#pChips [data-c="${cat}"]`);
   await page.click("#pSave");
@@ -11,7 +11,7 @@ async function newPlan(page, { title, amount, cat }) {
 }
 async function weeklyLimit(page, { cat, amount, weeks }) {
   await page.click('[data-tab="plans"]');
-  await page.click("#addBudget");
+  await startPlan(page, "addBudget");
   await page.click(`#bChips [data-c="${cat}"]`);
   await page.click('#lKind [data-k="week"]');
   await page.click('#lWeekDays [data-w="7"]');
@@ -113,4 +113,21 @@ test("on Monday the week's money refills and last week's change goes back", asyn
   await expect(page.locator("#setupCards")).toContainText("200.00 was left from last week");
   await page.click('#setupCards [data-pc="ok"]');
   await expect(page.locator("#setupCards")).not.toContainText("New week for Transport");
+});
+
+test("Plans page: what you use comes first, empty sections fold into Add more", async ({ page }) => {
+  await signedInFresh(page);
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#plansMore")).toBeVisible();
+  await expect(page.locator("#goalCard")).toBeHidden();
+  await weeklyLimit(page, { cat: "Transport", amount: 800 });
+  await expect(page.locator("#budgetCard")).toBeVisible();
+  await expect(page.locator("#plansTop")).toContainText("Transport");
+  await expect(page.locator("#plansTop")).toContainText("left this week");
+  // the limit is now the first section on the page
+  const first = await page.locator("#view-plans > section.card:not(.hidden)").first().getAttribute("id");
+  expect(first).toBe("budgetCard");
+  // an empty kind can still be started from the Add more row
+  await page.click('#plansMoreBtns [data-more="addGoal"]');
+  await expect(page.locator("#xSheet")).toBeVisible();
 });

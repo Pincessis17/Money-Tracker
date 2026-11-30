@@ -1087,3 +1087,8 @@ button.bcard { cursor: pointer; transition: transform .15s; } button.bcard:activ
 #xSheet { grid-auto-rows: max-content; }
 .cardres2 .csic svg { stroke-width: 2.8; }
 .potbox { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--accent-soft); }
+
+.plantop { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.plantop .ptbit { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; font-size: 13.5px; color: var(--muted); }
+.plantop .ptbit b { color: var(--ink); font-weight: 700; }
+.plansmore { display: grid; gap: 8px; margin: 4px 2px 18px; }

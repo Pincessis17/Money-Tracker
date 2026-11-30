@@ -1,5 +1,5 @@
 // Accounts, money moves, lent & borrowed, savings goals.
-const { test, expect, signedInFresh, addEntry, db } = require("./helpers");
+const { test, expect, signedInFresh, addEntry, db } = require("./helpers"); const { startPlan } = require("./helpers");
 
 async function setStart(page, name, start) {
   await page.click("#openSettings");
@@ -43,7 +43,7 @@ test("accounts: starting balances, paid with, and moving money", async ({ page }
 test("lent and borrowed: add, part paid back, all paid back", async ({ page }) => {
   await signedInFresh(page);
   await page.click('[data-tab="plans"]');
-  await page.click("#addDebt");
+  await startPlan(page, "addDebt");
   await page.fill("#xWho", "Kevin"); await page.fill("#xAmt", "500"); await page.fill("#xNote", "Lunch");
   await page.click("#xSheet button[type=submit]");
   await expect(page.locator("#debtList")).toContainText("Kevin owes you");
@@ -57,7 +57,7 @@ test("lent and borrowed: add, part paid back, all paid back", async ({ page }) =
   await expect(page.locator("#debtList .owed .in")).toContainText("0.00");
   await expect(page.locator("#debtDoneT")).toContainText("(1)");
   // borrowed
-  await page.click("#addDebt");
+  await startPlan(page, "addDebt");
   await page.click('#xSheet [data-g="dir"][data-v="borrowed"]');
   await page.fill("#xWho", "Mum"); await page.fill("#xAmt", "2000");
   await page.click("#xSheet button[type=submit]");
@@ -70,7 +70,7 @@ test("savings goal: per month, put money in, it leaves free-to-spend", async ({ 
   await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
   await expect(page.locator("#freeAmt")).toContainText("10,000");
   await page.click('[data-tab="plans"]');
-  await page.click("#addGoal");
+  await startPlan(page, "addGoal");
   await page.fill("#xName", "Laptop"); await page.fill("#xAmt", "30000");
   const d = new Date(); const by = new Date(d.getFullYear(), d.getMonth() + 5, 1);
   await page.fill("#xBy", by.getFullYear() + "-" + String(by.getMonth() + 1).padStart(2, "0"));

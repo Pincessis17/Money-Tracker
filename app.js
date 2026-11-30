@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "80"; // set by tools/bump.sh
+  const BUILD = "81"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -1609,7 +1609,7 @@
     renderCatChart(cur);
     renderHomeBudgets();
     renderRecent();
-    renderPlans(net);
+    renderPlans(net); arrangePlans();
     renderAccts();
     renderGoals();
     renderDebts();
@@ -3194,6 +3194,37 @@
       '<span class="amt">' + status + '</span>' + '<button type="button" class="iconb" data-pkill="' + esc(x.id) + '" aria-label="Delete plan ' + esc(x.title) + '">' + BIN + '</button>' +
       '<div class="pextra">' + (w.status === "upcoming" ? "" : '<div class="bar"><i style="width:' + Math.max(spent > 0 ? 2 : 0, pct) + '%;background:' + (ended ? "var(--muted)" : col) + '"></i></div>') + '<span class="sub">' + esc(line) + '</span></div></div>';
   }
+  // Plans page: sections in use first (most-used kinds first), empty ones fold into one "Add more" row, key numbers on top.
+  const PLAN_SECTIONS = [
+    { id: "plansCard", used: () => st.plans.some(x => !isPeriod(x)), add: "addPlan", label: "Set aside" },
+    { id: "budgetCard", used: () => Object.keys(st.settings.budgets || {}).length > 0 || st.plans.some(isPeriod), add: "addBudget", label: "Spending limit" },
+    { id: "goalCard", used: () => st.goals.length > 0, add: "addGoal", label: "Savings goal" },
+    { id: "debtCard", used: () => st.debts.length > 0, add: "addDebt", label: "Lent or borrowed" },
+    { id: "repCard", used: () => reps().length > 0, add: null },
+    { id: "listsCard", used: () => st.lists.length > 0, add: "addList", label: "Checklist" },
+  ];
+  function arrangePlans() {
+    const view = $("view-plans"), more = $("plansMore");
+    const used = PLAN_SECTIONS.filter(x => x.used()), empty = PLAN_SECTIONS.filter(x => !x.used());
+    for (const x of used) { $(x.id).classList.remove("hidden"); view.insertBefore($(x.id), more); }
+    for (const x of empty) { $(x.id).classList.add("hidden"); view.insertBefore($(x.id), more); }
+    const btns = empty.filter(x => x.add);
+    more.classList.toggle("hidden", !btns.length);
+    $("plansMoreBtns").innerHTML = btns.map(x => '<button type="button" class="chip add" data-more="' + x.add + '">+ ' + esc(T(x.label)) + '</button>').join("");
+    // the numbers you check most
+    const bits = [];
+    const aside = openPlans().filter(x => !isPeriod(x)).reduce((a, x) => a + planLeft(x), 0);
+    if (aside > 0) bits.push('<b class="num">' + esc(money(aside)) + '</b> ' + esc(T("set aside")));
+    for (const x of openPlans().filter(isPeriod)) {
+      const w = planWindow(x); if (w.status !== "active") continue;
+      const left = x.amount - planSpent(x, w);
+      bits.push(esc(x.category) + ': <b class="num" style="color:' + (left < 0 ? "var(--expense)" : "var(--income)") + '">' + esc(money(Math.abs(left))) + '</b> ' + esc(T(left < 0 ? "over" : x.repeat === "weekly" ? "left this week" : "left")));
+    }
+    for (const g of st.goals) { const i = goalInfo(g); if (i.left > 0) bits.push(esc((g.emoji ? g.emoji + " " : "") + g.name) + ': <b class="num">' + Math.round(i.pct * 100) + '%</b> ' + esc(T("saved"))); }
+    $("plansTop").innerHTML = bits.length ? bits.slice(0, 5).map(b => '<span class="ptbit">' + b + '</span>').join("") : "";
+    $("plansTop").classList.toggle("hidden", !bits.length);
+  }
+  $("plansMoreBtns").addEventListener("click", e => { const b = e.target.closest("[data-more]"); if (b) $(b.dataset.more).click(); });
   function renderPlans(net) {
     const open = sortPlans(openPlans().filter(x => !isPeriod(x))), done = finishedPlans().filter(x => !isPeriod(x)).sort((a, b) => (b.done_at || b.end_date || "").localeCompare(a.done_at || a.end_date || "")).slice(0, 10);
     const planned = open.reduce((a, x) => a + planLeft(x), 0);

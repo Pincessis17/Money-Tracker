@@ -85,4 +85,9 @@ const iso = d => d.toISOString().slice(0, 10);
 function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); }
 function monthsAgo(n, day = 1) { const d = new Date(); return iso(new Date(Date.UTC(d.getFullYear(), d.getMonth() - n, day))); }
 
-module.exports = { test, expect, setup, signUp, signedInFresh, addEntry, skipWelcome, db, daysAgo, monthsAgo };
+// Plans page: an empty section folds into "Add more", so start it from whichever is showing.
+async function startPlan(page, id) {
+  const btn = page.locator("#" + id);
+  if (await btn.isVisible()) await btn.click(); else await page.click(`#plansMoreBtns [data-more="${id}"]`);
+}
+module.exports = { startPlan, test, expect, setup, signUp, signedInFresh, addEntry, skipWelcome, db, daysAgo, monthsAgo };

@@ -987,6 +987,7 @@ T = {
 "Did you pay with cash or bank?": ("Payé en espèces ou par la banque ?", "Ou'nn peye an kas ouswa par labank?"),
 "Is this for a plan?": ("Est-ce pour un plan ?", "Eski sa pou enn plan?"),
 "No plan": ("Aucun plan", "Pena plan"),
+"Keep track of cash and bank separately": ("Suivre séparément l'argent liquide et la banque", "Swiv kas ek labank separeman"),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

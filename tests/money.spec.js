@@ -2,7 +2,9 @@
 const { test, expect, signedInFresh, addEntry, db } = require("./helpers");
 
 async function setStart(page, name, start) {
-  await page.click("#openSettings"); await page.click("#openAccts");
+  await page.click("#openSettings");
+  if (!(await page.locator("#sCashBank").isChecked())) await page.check("#sCashBank");
+  await page.click("#openAccts");
   await page.locator("#xSheet [data-x='one']", { hasText: name }).click();
   await page.fill("#xStart", String(start)); await page.click("#xSheet button[type=submit]");
   await page.click("#xSheet [data-x='close']");
@@ -102,8 +104,17 @@ test("accounts: type what's in it now and the balance becomes that", async ({ pa
   await expect(page.locator('#acctStrip [data-acct="cash"]')).toHaveClass(/k-cash/);
 });
 
-test("every entry says cash or bank: money in starts on Bank, expenses on Cash, and the last choice is kept", async ({ page }) => {
+test("cash and bank is off for new people, and asks every time once switched on", async ({ page }) => {
   await signedInFresh(page);
+  await page.locator('[data-q="addIn"]').first().click();
+  await expect(page.locator("#acctRow")).toBeHidden();
+  await page.click("#cancelBtn");
+  await page.click("#openSettings");
+  await expect(page.locator("#sCashBank")).not.toBeChecked();
+  await expect(page.locator("#acctSetRow")).toBeHidden();
+  await page.check("#sCashBank");
+  await expect(page.locator("#acctSetRow")).toBeVisible();
+  await page.click("#setDone");
   await page.locator('[data-q="addIn"]').first().click();
   await expect(page.locator("#acctLbl")).toContainText("cash or in the bank");
   await expect(page.locator('#acctChips [data-a="bank"]')).toHaveAttribute("aria-pressed", "true");

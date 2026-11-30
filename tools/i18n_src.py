@@ -996,6 +996,9 @@ T = {
 "left this week": ("restants cette semaine", "reste sa semenn-la"),
 "over": ("de trop", "depase"),
 "saved": ("économisés", "ekonomize"),
+"goes to this week's money every Monday": ("va dans l'argent de la semaine chaque lundi", "al dan larzan semenn-la sak lindi"),
+"It came out of": ("Pris sur", "Inn sorti dan"),
+"from": ("de", "depi"),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

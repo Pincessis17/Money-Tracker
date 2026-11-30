@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "81"; // set by tools/bump.sh
+  const BUILD = "82"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -1538,7 +1538,7 @@
         : esc(T("You used all of last week's money."));
       const lastWk = x.weeks > 0 && weekIdx(x, w.s) === x.weeks - 1;
       out.push('<section class="card setupcard" aria-labelledby="pc' + esc(x.id) + '"><div class="schead">' + ic + '<div><b id="pc' + esc(x.id) + '">' + esc(T("New week for")) + " " + esc(x.category) + '</b>' +
-        '<p class="sub">' + last + '</p><p class="sub"><b class="num">' + esc(money(x.amount)) + '</b> ' + esc(T("set aside for this week")) + " (" + esc(d(w.s, w.e)) + ")." + (lastWk ? " " + esc(T("This is the last week.")) : "") + '</p></div></div>' +
+        '<p class="sub">' + last + '</p><p class="sub"><b class="num">' + esc(money(x.amount)) + '</b> ' + esc(T("set aside for this week")) + " (" + esc(d(w.s, w.e)) + ")." + (lastWk ? " " + esc(T("This is the last week.")) : "") + '</p>' + (fundingPot(x) ? '<p class="sub">' + esc(T("It came out of")) + " " + esc(fundingPot(x).title) + ": <b class=\"num\">" + esc(money(planLeft(fundingPot(x)))) + "</b> " + esc(T("left")) + ".</p>" : "") + '</div></div>' +
         '<div class="scbtns"><button type="button" class="btn" data-pc="edit" data-id="' + esc(x.id) + '">' + esc(T("Change amount")) + '</button><button type="button" class="btn primary" data-pc="ok" data-k="' + esc(k) + '">OK</button></div></section>');
     }
     if (Number(t.slice(8)) <= 7) {
@@ -2741,7 +2741,8 @@
     });
     for (const x of st.plans.filter(isPeriod)) {
       const w = planWindow(x), spent = w.status === "upcoming" ? 0 : planSpent(x, w), left = x.amount - spent;
-      const when = x.repeat === "weekly" ? "Every week · " + rangeLabel(w.s, w.e) + " · " + weeksLeftText(x) : rangeLabel(w.s, w.e);
+      const fp = fundingPot(x);
+      const when = x.repeat === "weekly" ? "Every week · " + rangeLabel(w.s, w.e) + " · " + weeksLeftText(x) + (fp ? " · " + T("from") + " " + fp.title + " (" + money(planLeft(fp)) + " " + T("left") + ")" : "") : rangeLabel(w.s, w.e);
       const custom = x.title && x.title !== x.category + " limit" && !/ · /.test(x.title);
       rows.push({ key: "p:" + x.id, cat: x.category, name: custom ? x.title : x.category, start: w.s, limit: x.amount, spent, left, pct: x.amount > 0 ? spent / x.amount : 0, when, daysLeft: w.status === "active" ? dayDiff(today(), w.e) + 1 : 0, status: w.status });
     }
@@ -3138,13 +3139,28 @@
   function fromPlan(t, x) { return t.type !== "income" && (t.from === x.id || (t.from == null && isPeriod(x) && t.category === x.category)); }
   function planSpent(x, w) { return st.txs.filter(t => fromPlan(t, x) && t.date >= w.s && t.date <= w.e).reduce((a, t) => a + t.amount, 0); }
   function potSpent(x) { return st.txs.filter(t => t.type !== "income" && t.from === x.id).reduce((a, t) => a + t.amount, 0); }
+  // Weekly money can come out of money set aside for the same category: every week that starts takes its amount from the pot.
+  const potDate = x => (x.created_at || "").slice(0, 10) || x.start_date || today();
+  function fundedLimits(pot) { return isPeriod(pot) || pot.done ? [] : st.plans.filter(l => isPeriod(l) && l.repeat === "weekly" && l.category === pot.category); }
+  function fundingPot(l) { return isPeriod(l) && l.repeat === "weekly" ? sortPlans(st.plans.filter(p => !isPeriod(p) && !p.done && p.category === l.category))[0] || null : null; }
+  function weeksDrawn(pot, l) {
+    const len = dayDiff(l.start_date, l.end_date), t = today(), from = potDate(pot); let n = 0;
+    for (let k = 0; k < 600; k++) {
+      if (l.weeks > 0 && k >= l.weeks) break;
+      const ws = shiftDay(l.start_date, 7 * k); if (ws > t) break;
+      if (shiftDay(ws, len) >= from) n++;
+    }
+    return n;
+  }
+  function potDrawn(pot) { return fundedLimits(pot).filter(l => { const f = fundingPot(l); return f && f.id === pot.id; }).reduce((a, l) => a + l.amount * weeksDrawn(pot, l), 0); }
+  function potUsed(x) { return potSpent(x) + potDrawn(x); }
   function potName(x) {
     if (!isPeriod(x)) return x.title;
     const custom = x.title && x.title !== x.category + " limit" && !/ · /.test(x.title);
     return custom ? x.title : x.repeat === "weekly" ? x.category + " · " + T("this week") : x.category;
   }
   function planLeft(x) {
-    if (!isPeriod(x)) return x.done ? 0 : Math.max(0, x.amount - potSpent(x));
+    if (!isPeriod(x)) return x.done ? 0 : Math.max(0, x.amount - potUsed(x));
     const w = planWindow(x);
     return w.status === "ended" ? 0 : Math.max(0, x.amount - planSpent(x, w));
   }
@@ -3168,11 +3184,11 @@
   function planRow(x, withTick) {
     if (isPeriod(x)) return periodRow(x);
     // Money spent from it bit by bit shows what's left, with a bar.
-    const used = potSpent(x), part = !x.done && used > 0;
+    const used = potUsed(x), part = !x.done && used > 0, feeds = fundedLimits(x).filter(l => planWindow(l).status !== "ended");
     const left = Math.max(0, x.amount - used), pct = x.amount > 0 ? Math.min(100, used / x.amount * 100) : 0;
     return '<div class="plan' + (x.done ? " done" : "") + '">' +
       (withTick ? '<button type="button" class="tick" data-tick="' + esc(x.id) + '" aria-label="' + (x.done ? "Mark not paid: " : "Mark paid: ") + esc(x.title) + '">✓</button>' : catDot(x.category, "expense")) +
-      '<button type="button" class="body" data-plan="' + esc(x.id) + '"><div class="t1">' + esc(x.title) + '</div><div class="t2">' + esc(x.category) + (x.done ? " · " + (used > 0 && used < x.amount - 0.005 ? T("finished") : T("paid")) : dueText(x)) + '</div></button>' +
+      '<button type="button" class="body" data-plan="' + esc(x.id) + '"><div class="t1">' + esc(x.title) + '</div><div class="t2">' + esc(x.category) + (x.done ? " · " + (used > 0 && used < x.amount - 0.005 ? T("finished") : T("paid")) : feeds.length ? " · " + esc(money(feeds[0].amount)) + " " + esc(T("goes to this week's money every Monday")) : dueText(x)) + '</div></button>' +
       '<span class="amt num">' + (part ? '<span style="color:var(--good)">' + esc(money(left)) + '</span> ' + esc(T("left")) : esc(money(x.amount))) + '</span>' + '<button type="button" class="iconb" data-pkill="' + esc(x.id) + '" aria-label="Delete plan ' + esc(x.title) + '">' + BIN + '</button>' +
       (part ? '<div class="pextra"><div class="bar"><i style="width:' + Math.max(2, pct) + '%;background:var(--good)"></i></div><span class="sub">' + esc(money(used)) + " " + esc(T("of")) + " " + esc(money(x.amount)) + " " + esc(T("used")) + '</span></div>' : "") + '</div>';
   }
@@ -3361,7 +3377,7 @@
     const show = !!(x && !isPeriod(x) && !x.done);
     $("pPot").classList.toggle("hidden", !show); $("pTopRow").classList.add("hidden"); $("pTopAmt").value = "";
     if (!show) return;
-    const used = potSpent(x), left = planLeft(x);
+    const used = potUsed(x), left = planLeft(x);
     $("pPotInfo").innerHTML = '<b class="num">' + esc(money(left)) + '</b> ' + esc(T("left")) + (used > 0 ? " · " + esc(T("used")) + " " + esc(money(used)) : "");
     $("pFree").textContent = T("Move") + " " + money(left) + " " + T("to Free to spend");
     $("pFree").classList.toggle("hidden", !(left > 0));

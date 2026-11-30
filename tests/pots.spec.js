@@ -131,3 +131,28 @@ test("Plans page: what you use comes first, empty sections fold into Add more", 
   await page.click('#plansMoreBtns [data-more="addGoal"]');
   await expect(page.locator("#xSheet")).toBeVisible();
 });
+
+test("weekly money comes out of money set aside for the same thing, not on top of it", async ({ page }) => {
+  const wed = new Date(); wed.setDate(wed.getDate() + ((3 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0);
+  await page.clock.install({ time: wed });
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
+  await newPlan(page, { title: "Transport", amount: 3200, cat: "Transport" });
+  await weeklyLimit(page, { cat: "Transport", amount: 800 });
+  await page.click('[data-tab="home"]');
+  await expect(page.locator("#freeAmt")).toContainText("6,800");          // 10,000 − 3,200 held in total, not 4,000
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("2,400.00");      // 3,200 − this week's 800
+  await expect(page.locator("#budgetList")).toContainText("from Transport");
+  await spend(page, { amount: 300, cat: "Transport" });
+  await expect(page.locator("#freeAmt")).toContainText("6,800");
+  // next week: another 800 comes out of the pot, last week's 500 goes back to free money
+  const tue = new Date(wed); tue.setDate(wed.getDate() + 6);
+  await page.clock.setSystemTime(tue);
+  await page.reload();
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await expect(page.locator("#setupCards")).toContainText("It came out of Transport");
+  await expect(page.locator("#freeAmt")).toContainText("7,300");
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("1,600.00");
+});

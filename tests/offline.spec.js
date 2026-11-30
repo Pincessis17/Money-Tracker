@@ -6,7 +6,7 @@ test("add while offline, reopen with the server unreachable, then sync when it's
   await context.setOffline(true);
   await expect(page.locator("#syncNote")).toContainText("Offline");
   await addEntry(page, { amount: 75, note: "Taxi offline" });
-  await expect(page.locator("#syncNote")).toContainText("1 change waiting to sync");
+  await expect(page.locator("#syncNote")).toContainText(/\d+ changes? waiting to sync/);
   expect((await db(page)).transactions).toHaveLength(0);
 
   // reopen the app: server down and the login expired

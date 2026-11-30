@@ -983,6 +983,10 @@ T = {
 "A new month has started. Keep this money set aside, top it up, or move it to Free to spend.": ("Un nouveau mois a commencé. Gardez cet argent de côté, ajoutez-en, ou mettez-le dans le disponible.", "Enn nouvo mwa finn koumanse. Gard sa larzan-la de kote, azout ladan, ouswa met li dan seki ou kapav depanse."),
 "Keep it": ("Le garder", "Gard li"),
 'Keep money aside for a bill or for spending like "Other expenses", so it doesn\'t get spent on something else. Spend from it bit by bit, or tick it when you pay it all.': ("Mettez de l'argent de côté pour une facture ou des dépenses comme « Autres dépenses », pour qu'il ne parte pas ailleurs. Dépensez-le petit à petit, ou cochez-le quand vous payez tout.", "Met larzan de kote pou enn faktir ouswa pou depans kouma \"Lezot depans\", pou li pa al dan lezot zafer. Depans ladan tigit-tigit, ouswa tik li kan ou peye tou."),
+"Is this money in cash or in the bank?": ("Cet argent est-il en espèces ou à la banque ?", "Sa larzan-la an kas ouswa labank?"),
+"Did you pay with cash or bank?": ("Payé en espèces ou par la banque ?", "Ou'nn peye an kas ouswa par labank?"),
+"Is this for a plan?": ("Est-ce pour un plan ?", "Eski sa pou enn plan?"),
+"No plan": ("Aucun plan", "Pena plan"),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

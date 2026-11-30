@@ -101,3 +101,23 @@ test("accounts: type what's in it now and the balance becomes that", async ({ pa
   await expect(page.locator('#acctStrip [data-acct="bank"]')).toHaveClass(/k-bank/);
   await expect(page.locator('#acctStrip [data-acct="cash"]')).toHaveClass(/k-cash/);
 });
+
+test("every entry says cash or bank: money in starts on Bank, expenses on Cash, and the last choice is kept", async ({ page }) => {
+  await signedInFresh(page);
+  await page.locator('[data-q="addIn"]').first().click();
+  await expect(page.locator("#acctLbl")).toContainText("cash or in the bank");
+  await expect(page.locator('#acctChips [data-a="bank"]')).toHaveAttribute("aria-pressed", "true");
+  // tapping the picked one again doesn't leave it empty
+  await page.click('#acctChips [data-a="bank"]');
+  await expect(page.locator('#acctChips [data-a="bank"]')).toHaveAttribute("aria-pressed", "true");
+  await page.fill("#fAmt", "10000"); await page.locator("#chips [data-c]").first().click(); await page.click("#saveBtn");
+  await expect(page.locator('#acctStrip [data-acct="bank"]')).toContainText("10,000.00");
+  await page.locator('[data-q="addOut"]').first().click();
+  await expect(page.locator("#acctLbl")).toContainText("pay with cash or bank");
+  await expect(page.locator('#acctChips [data-a="cash"]')).toHaveAttribute("aria-pressed", "true");
+  await page.click('#acctChips [data-a="bank"]');
+  await page.fill("#fAmt", "200"); await page.locator("#chips [data-c]").first().click(); await page.click("#saveBtn");
+  await expect(page.locator('#acctStrip [data-acct="bank"]')).toContainText("9,800.00");
+  await page.locator('[data-q="addOut"]').first().click();
+  await expect(page.locator('#acctChips [data-a="bank"]')).toHaveAttribute("aria-pressed", "true");
+});

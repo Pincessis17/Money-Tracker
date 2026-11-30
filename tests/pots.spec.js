@@ -85,7 +85,7 @@ test("weekly money: set aside, spent from, other spending comes from free money"
   await spend(page, { amount: 100, cat: "Groceries" });
   await expect(page.locator("#freeAmt")).toContainText("9,100");
   // A transport expense paid from free money on purpose doesn't use the week's money.
-  await spend(page, { amount: 50, cat: "Transport", from: "Free to spend" });
+  await spend(page, { amount: 50, cat: "Transport", from: "No plan" });
   await expect(page.locator("#freeAmt")).toContainText("9,050");
   await page.click('[data-tab="plans"]');
   await expect(page.locator("#budgetList")).toContainText("500.00");

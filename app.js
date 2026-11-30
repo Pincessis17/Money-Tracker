@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "78"; // set by tools/bump.sh
+  const BUILD = "79"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -666,7 +666,7 @@
       // Older accounts kept only a symbol: "Rs" means the Mauritian rupee.
       if (d) st.settings = { currency: d.currency || "Rs", expenseCats: d.expense_cats || clone(DEFAULTS.expenseCats), incomeCats: d.income_cats || clone(DEFAULTS.incomeCats), budgets: d.budgets || {},
         name: d.display_name || "", theme: d.theme || "emerald", avatar: d.avatar || "girl", skin: d.skin || "brown", home: d.home || "MUR", look: d.look || 0, lang: d.lang || "", pic: d.pic || "", photo: d.photo || "",
-        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", recapSeen: d.recapSeen || "", cardsV: d.cardsV || 0, catsV: d.catsV || 0 };
+        rcode: d.rcode || "", rsaved: !!d.rsaved, skipSetup: !!d.skipSetup, autoName: !!d.autoName, recurring: Array.isArray(d.recurring) ? d.recurring : [], myCcy: Array.isArray(d.myCcy) ? d.myCcy : null, favCcy: Array.isArray(d.favCcy) ? d.favCcy : [], accounts: Array.isArray(d.accounts) ? d.accounts : null, lastAcct: d.lastAcct || "", lastAcctBy: d.lastAcctBy && typeof d.lastAcctBy === "object" ? d.lastAcctBy : {}, recapSeen: d.recapSeen || "", cardsV: d.cardsV || 0, catsV: d.catsV || 0 };
       // The language this person chose follows them to other phones.
       if (d && d.lang && d.lang !== I18N.lang) I18N.set(d.lang, true);
       // Emerald became the default look: move every account to it once. People can switch back in Settings.
@@ -712,7 +712,7 @@
   async function saveSettings() {
     await putEnc("settings", { currency: st.settings.currency, expense_cats: st.settings.expenseCats, income_cats: st.settings.incomeCats, budgets: st.settings.budgets || {},
       display_name: st.settings.name || "", theme: st.settings.theme, avatar: st.settings.avatar, skin: st.settings.skin, home: home(), look: st.settings.look || 2, lang: st.settings.lang || I18N.lang, pic: st.settings.pic || "", photo: st.settings.photo || "",
-      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", recapSeen: st.settings.recapSeen || "", cardsV: st.settings.cardsV || 0, catsV: st.settings.catsV || 0 });
+      rcode: st.settings.rcode || "", rsaved: !!st.settings.rsaved, skipSetup: !!st.settings.skipSetup, autoName: !!st.settings.autoName, recurring: st.settings.recurring || [], myCcy: Array.isArray(st.settings.myCcy) ? st.settings.myCcy : null, favCcy: st.settings.favCcy || [], accounts: st.settings.accounts || null, lastAcct: st.settings.lastAcct || "", lastAcctBy: st.settings.lastAcctBy || {}, recapSeen: st.settings.recapSeen || "", cardsV: st.settings.cardsV || 0, catsV: st.settings.catsV || 0 });
     st.hasSettingsRow = true;
   }
   let lastNowM = ym(new Date());
@@ -999,9 +999,14 @@
       '<button type="button" class="acct move" data-move="1" aria-label="' + esc(T("Move money")) + '"><span class="aic">⇄</span><span class="an">' + esc(T("Move money")) + '</span></button>';
   }
   function renderAcctChips() {
-    $("acctChips").innerHTML = accts().map(a => '<button type="button" class="chip" data-a="' + esc(a.id) + '" aria-pressed="' + (ed.acct === a.id) + '">' + esc(a.icon + " " + a.name) + '</button>').join("");
+    $("acctChips").innerHTML = accts().map(a => '<button type="button" class="chip" data-a="' + esc(a.id) + '" aria-pressed="' + (ed.acct === a.id) + '">' + esc((acctKind(a) === "bank" ? "🏦" : acctKind(a) === "cash" ? "💵" : a.icon) + " " + a.name) + '</button>').join("");
   }
-  $("acctChips").addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; ed.acct = ed.acct === b.dataset.a ? "" : b.dataset.a; renderAcctChips(); });
+  // Every entry says where the money is: cash or bank. One is always picked: the last one used for this kind of entry.
+  function defaultAcct(type) {
+    const s = st.settings, want = (s.lastAcctBy || {})[type] || (type === "income" ? "bank" : "cash");
+    return accts().some(a => a.id === want) ? want : (accts()[0] || {}).id || "";
+  }
+  $("acctChips").addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; ed.acct = b.dataset.a; ed.acctTouched = true; renderAcctChips(); });
   $("acctStrip").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.cards) { showTab("rates"); setTimeout(() => $("cardsCard").scrollIntoView({ behavior: "smooth", block: "start" }), 80); } else if (b.dataset.move) openMove(); else openAcct(b.dataset.acct); });
   $("openAccts").addEventListener("click", () => { $("setOv").classList.remove("open"); openAcctList(); });
 
@@ -3434,8 +3439,7 @@
     const orig = ed.id ? st.txs.find(t => t.id === ed.id) : null;
     const amt = parseFloat(String($("fAmt").value).replace(/[^0-9.]/g, "")) || 0;
     const home$ = ed.ccy && ed.ccy !== home() ? amt * (ed.origRate || entryRate(ed.ccy, "expense") || 0) : amt;
-    $("planChips").innerHTML = pots.map(x => '<button type="button" class="chip" data-p="' + esc(x.id) + '" aria-pressed="' + (x.id === ed.from) + '">' + esc(potName(x)) + ' · <span class="num">' + esc(money(Math.max(0, potLeftFor(x, orig)))) + '</span></button>').join("") +
-      '<button type="button" class="chip" data-p="" aria-pressed="' + (!ed.from) + '">' + esc(T("Free to spend")) + '</button>';
+    $("planChips").innerHTML = '<button type="button" class="chip" data-p="" aria-pressed="' + (!ed.from) + '">' + esc(T("No plan")) + '</button>' + pots.map(x => '<button type="button" class="chip" data-p="' + esc(x.id) + '" aria-pressed="' + (x.id === ed.from) + '">' + esc(potName(x)) + ' · <span class="num">' + esc(money(Math.max(0, potLeftFor(x, orig)))) + '</span></button>').join("");
     const x = ed.from && st.plans.find(p => p.id === ed.from);
     let hint = "";
     if (x) {
@@ -3486,7 +3490,7 @@
     }
     $("entryTitle").textContent = t ? "Edit entry" : ed.fromReceipt ? "New receipt" : ed.type === "income" ? "Money in" : "New expense";
     ed.ccy = t && t.orig ? t.orig.ccy : home(); ed.origRate = t && t.orig ? t.orig.rate : null;
-    ed.acct = t ? (t.acct || "") : (st.settings.lastAcct || ""); renderAcctChips();
+    ed.acct = t ? (t.acct || "") : defaultAcct(ed.type); ed.acctTouched = !!t; renderAcctChips();
     $("fAmt").value = t ? String(t.orig ? t.orig.amount : t.amount) : "";
     syncCcy();
     $("fDate").value = t ? t.date : today();
@@ -3512,7 +3516,8 @@
     $("fNoteLbl").textContent = ed.type === "income" ? "From / for what" : "Where / what";
     $("fNote").placeholder = ed.type === "income" ? "e.g. Shift pay, allowance" : "e.g. Winners supermarket";
     $("askLbl").textContent = ed.type === "income" ? "What kind of money is this?" : "What does this fall under?";
-    $("acctLbl").textContent = ed.type === "income" ? "Received in" : "Paid with";
+    $("acctLbl").textContent = T(ed.type === "income" ? "Is this money in cash or in the bank?" : "Did you pay with cash or bank?");
+    if (!ed.id && !ed.acctTouched) { ed.acct = defaultAcct(ed.type); renderAcctChips(); }
     renderChips();
     renderPlanPick();
   }
@@ -3573,7 +3578,7 @@
       const row = { type: ed.type, amount: Math.round(homeAmt * 100) / 100, category: ed.category, note: $("fNote").value.trim().slice(0, 120), date: $("fDate").value, receipt_path };
       if (orig) row.orig = orig;
       if (row.type === "expense") row.from = ed.from && st.plans.some(x => x.id === ed.from) ? ed.from : "";
-      if (ed.acct && accts().some(a => a.id === ed.acct)) { row.acct = ed.acct; if (st.settings.lastAcct !== ed.acct) { st.settings.lastAcct = ed.acct; saveSettings().catch(() => {}); } }
+      if (ed.acct && accts().some(a => a.id === ed.acct)) { row.acct = ed.acct; const by = st.settings.lastAcctBy || (st.settings.lastAcctBy = {}); if (by[row.type] !== ed.acct) { by[row.type] = ed.acct; st.settings.lastAcct = ed.acct; saveSettings().catch(() => {}); } }
       const prevTx = ed.id ? st.txs.find(t => t.id === ed.id) : null;
       let rule = null;
       if (!ed.id && ed.repeat) rule = { id: uuid(), every: ed.repeat, type: row.type, amount: row.amount, category: row.category, note: row.note, start: row.date, upto: row.date };

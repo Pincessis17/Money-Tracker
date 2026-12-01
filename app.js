@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "82"; // set by tools/bump.sh
+  const BUILD = "83"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -1332,9 +1332,9 @@
   function maybeRecap() {
     const now = ym(new Date()), last = shiftMonth(now, -1);
     if (st.settings.recapSeen === now) return;
-    const show = monthTx(last).length >= 3;
     st.settings.recapSeen = now; saveSettings().catch(() => {});
-    if (show) setTimeout(() => { if ($("wback").classList.contains("hidden") || $("wback").classList.contains("out")) openRecap(last); else setTimeout(() => openRecap(last), 6500); }, 600);
+    // The recap no longer opens by itself: a small "new month" card says it's a new month instead.
+    if (false) setTimeout(() => { if ($("wback").classList.contains("hidden") || $("wback").classList.contains("out")) openRecap(last); else setTimeout(() => openRecap(last), 6500); }, 600);
   }
 
   /* ---------- app lock (this phone only) ---------- */
@@ -1541,14 +1541,13 @@
         '<p class="sub">' + last + '</p><p class="sub"><b class="num">' + esc(money(x.amount)) + '</b> ' + esc(T("set aside for this week")) + " (" + esc(d(w.s, w.e)) + ")." + (lastWk ? " " + esc(T("This is the last week.")) : "") + '</p>' + (fundingPot(x) ? '<p class="sub">' + esc(T("It came out of")) + " " + esc(fundingPot(x).title) + ": <b class=\"num\">" + esc(money(planLeft(fundingPot(x)))) + "</b> " + esc(T("left")) + ".</p>" : "") + '</div></div>' +
         '<div class="scbtns"><button type="button" class="btn" data-pc="edit" data-id="' + esc(x.id) + '">' + esc(T("Change amount")) + '</button><button type="button" class="btn primary" data-pc="ok" data-k="' + esc(k) + '">OK</button></div></section>');
     }
-    if (Number(t.slice(8)) <= 7) {
-      for (const x of st.plans.filter(p => !isPeriod(p) && !p.done && (p.created_at || "").slice(0, 7) < t.slice(0, 7))) {
-        const left = planLeft(x); if (!(left > 0)) continue;
-        const k = "pm-" + x.id + "-" + t.slice(0, 7); if (potSeen(k)) continue;
-        out.push('<section class="card setupcard" aria-labelledby="pm' + esc(x.id) + '"><div class="schead">' + ic + '<div><b id="pm' + esc(x.id) + '">' + esc(x.title) + ": " + esc(money(left)) + " " + esc(T("left")) + '</b>' +
-          '<p class="sub">' + esc(T("A new month has started. Keep this money set aside, top it up, or move it to Free to spend.")) + '</p></div></div>' +
-          '<div class="scbtns"><button type="button" class="btn" data-pc="keep" data-k="' + esc(k) + '">' + esc(T("Keep it")) + '</button><button type="button" class="btn" data-pc="top" data-id="' + esc(x.id) + '">' + esc(T("Top up")) + '</button><button type="button" class="btn primary" data-pc="free" data-id="' + esc(x.id) + '" data-k="' + esc(k) + '">' + esc(T("Move to Free to spend")) + '</button></div></section>');
-      }
+    // A new month: just say so. Money and plans carry on exactly as they are.
+    const nm = t.slice(0, 7), nk = "nm-" + nm;
+    if (Number(t.slice(8)) <= 7 && !potSeen(nk) && st.txs.some(x => (x.date || "") < nm)) {
+      const mn = new Date(nm + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long" });
+      out.push('<section class="card setupcard" aria-labelledby="nmh"><div class="schead">' + ic + '<div><b id="nmh">' + esc(T("It's")) + " " + esc(mn) + '</b>' +
+        '<p class="sub">' + esc(T("A new month has started. Your money and plans carry on as they are.")) + '</p></div></div>' +
+        '<div class="scbtns"><button type="button" class="btn primary" data-pc="ok" data-k="' + esc(nk) + '">OK</button></div></section>');
     }
     return out;
   }
@@ -1582,14 +1581,18 @@
     const net = s.i - s.o;
     const jcur = monthTx(st.month), js = sums(jcur), jnet = js.i - js.o;
     const planned = plannedTotal();
-    const free = net - planned;
+    // What was left at the end of earlier months stays yours: it carries into this month.
+    const before = sums(st.txs.filter(t => (t.date || "") < nowM)), goalsBefore = st.goals.reduce((a, g) => a + (g.ins || []).filter(x => (x.date || "") < nowM).reduce((b, x) => b + x.amount, 0), 0);
+    const carried = Math.round((before.i - before.o - goalsBefore) * 100) / 100;
+    const free = carried + net - planned;
     // home hero
     $("freeLbl").textContent = "Free to spend · " + monthName(nowM, true).split(" ")[0];
     $("freeAmt").innerHTML = (free < 0 ? "−" : "") + esc(money(Math.abs(free))).replace(/(\.\d\d)$/, "<small>$1</small>");
     $("freeAmt").style.color = free < 0 ? "var(--bad)" : "";
     const nP = openPlans().length, gPut = goalPutThisMonth();
-    $("freeSub").textContent = planned > 0 ? "after " + money(planned) + " set aside" + (nP ? " for " + nP + (nP === 1 ? " plan" : " plans") + (gPut > 0 ? " and goals" : "") : gPut > 0 ? " for goals" : "") : (cur.length ? "money in minus what you spent" : "Add money in or an expense to get started");
-    $("keptPill").innerHTML = s.i > 0 ? (free >= 0 ? '<span class="pill accent">' + Math.round(free / s.i * 100) + '% kept</span>' : '<span class="pill bad">Short ' + esc(money(-free)) + '</span>') : "";
+    const carryTxt = carried ? (carried > 0 ? "includes " + money(carried) + " left from " + monthName(shiftMonth(nowM, -1), true).split(" ")[0] : "includes " + money(-carried) + " overspent before " + monthName(nowM, true).split(" ")[0]) + " · " : "";
+    $("freeSub").textContent = carryTxt + (planned > 0 ? "after " + money(planned) + " set aside" + (nP ? " for " + nP + (nP === 1 ? " plan" : " plans") + (gPut > 0 ? " and goals" : "") : gPut > 0 ? " for goals" : "") : (cur.length || carried ? "money in minus what you spent" : "Add money in or an expense to get started"));
+    $("keptPill").innerHTML = s.i > 0 && !carried ? (free >= 0 ? '<span class="pill accent">' + Math.round(free / s.i * 100) + '% kept</span>' : '<span class="pill bad">Short ' + esc(money(-free)) + '</span>') : "";
     $("kIn").textContent = money(s.i);
     $("kOut").textContent = money(s.o);
     const top = Math.max(s.i, s.o, 1);
@@ -3144,11 +3147,12 @@
   function fundedLimits(pot) { return isPeriod(pot) || pot.done ? [] : st.plans.filter(l => isPeriod(l) && l.repeat === "weekly" && l.category === pot.category); }
   function fundingPot(l) { return isPeriod(l) && l.repeat === "weekly" ? sortPlans(st.plans.filter(p => !isPeriod(p) && !p.done && p.category === l.category))[0] || null : null; }
   function weeksDrawn(pot, l) {
-    const len = dayDiff(l.start_date, l.end_date), t = today(), from = potDate(pot); let n = 0;
+    const t = today(), from = potDate(pot); let n = 0;
     for (let k = 0; k < 600; k++) {
       if (l.weeks > 0 && k >= l.weeks) break;
       const ws = shiftDay(l.start_date, 7 * k); if (ws > t) break;
-      if (shiftDay(ws, len) >= from) n++;
+      // A week that had already started before the money was set aside was paid from free money.
+      if (ws >= from) n++;
     }
     return n;
   }

@@ -99,13 +99,13 @@ test("weekly money with no end says it keeps going", async ({ page }) => {
 
 test("on Monday the week's money refills and last week's change goes back", async ({ page }) => {
   // A Wednesday, then the next Tuesday.
-  const wed = new Date(); wed.setDate(wed.getDate() + ((3 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0);
+  const wed = new Date(); wed.setDate(wed.getDate() + ((1 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0); // a Monday
   await page.clock.install({ time: wed });
   await signedInFresh(page);
   await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
   await weeklyLimit(page, { cat: "Transport", amount: 800 });
   await spend(page, { amount: 600, cat: "Transport" });
-  const tue = new Date(wed); tue.setDate(wed.getDate() + 6);
+  const tue = new Date(wed); tue.setDate(wed.getDate() + 8);
   await page.clock.setSystemTime(tue);
   await page.reload();
   await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
@@ -133,7 +133,7 @@ test("Plans page: what you use comes first, empty sections fold into Add more", 
 });
 
 test("weekly money comes out of money set aside for the same thing, not on top of it", async ({ page }) => {
-  const wed = new Date(); wed.setDate(wed.getDate() + ((3 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0);
+  const wed = new Date(); wed.setDate(wed.getDate() + ((1 - wed.getDay() + 7) % 7)); wed.setHours(10, 0, 0, 0); // a Monday
   await page.clock.install({ time: wed });
   await signedInFresh(page);
   await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
@@ -147,7 +147,7 @@ test("weekly money comes out of money set aside for the same thing, not on top o
   await spend(page, { amount: 300, cat: "Transport" });
   await expect(page.locator("#freeAmt")).toContainText("6,800");
   // next week: another 800 comes out of the pot, last week's 500 goes back to free money
-  const tue = new Date(wed); tue.setDate(wed.getDate() + 6);
+  const tue = new Date(wed); tue.setDate(wed.getDate() + 8);
   await page.clock.setSystemTime(tue);
   await page.reload();
   await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
@@ -155,4 +155,35 @@ test("weekly money comes out of money set aside for the same thing, not on top o
   await expect(page.locator("#freeAmt")).toContainText("7,300");
   await page.click('[data-tab="plans"]');
   await expect(page.locator("#planList")).toContainText("1,600.00");
+});
+
+test("money set aside in the middle of a week pays from next Monday, and a new month just says so", async ({ page }) => {
+  const fri = new Date(); fri.setDate(fri.getDate() + ((5 - fri.getDay() + 7) % 7)); fri.setHours(10, 0, 0, 0);
+  if (fri.getDate() > 20) fri.setDate(fri.getDate() - 14); // stay in the same month for the first part
+  await page.clock.install({ time: fri });
+  await signedInFresh(page);
+  await addEntry(page, { type: "income", amount: 10000, note: "Pay" });
+  await newPlan(page, { title: "Transport", amount: 3200, cat: "Transport" });
+  await weeklyLimit(page, { cat: "Transport", amount: 800 });
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("3,200.00");      // this week had already started
+  // Monday: the first 800 comes out; Tuesday: nothing more
+  const mon = new Date(fri); mon.setDate(fri.getDate() + 3);
+  await page.clock.setSystemTime(mon); await page.reload();
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("2,400.00");
+  const tue = new Date(mon); tue.setDate(mon.getDate() + 1);
+  await page.clock.setSystemTime(tue); await page.reload();
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#planList")).toContainText("2,400.00");
+  // first of next month: money carries over, a plain card, no recap and no "move it" questions
+  const first = new Date(tue.getFullYear(), tue.getMonth() + 1, 1, 10);
+  await page.clock.setSystemTime(first); await page.reload();
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await expect(page.locator("#setupCards")).toContainText("A new month has started");
+  await expect(page.locator("#setupCards")).not.toContainText("Move to Free to spend");
+  await expect(page.locator("#recapView")).toBeHidden();
+  await expect(page.locator("#freeSub")).toContainText("left from");
 });

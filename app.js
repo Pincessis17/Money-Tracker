@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "84"; // set by tools/bump.sh
+  const BUILD = "85"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {

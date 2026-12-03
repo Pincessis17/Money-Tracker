@@ -1,6 +1,6 @@
 // Keeps the app shell available offline; always tries the network first so updates arrive.
-const CACHE = "my-money-v85";
-const SHELL = ["./", "index.html", "style.css?v=85", "app.js?v=85", "i18n.js?v=85", "config.js?v=85", "vault.js?v=85", "supabase.js", "manifest.webmanifest", "icons/icon-192.png", "vendor/great-vibes.woff2", "icons/cats/groceries.webp", "icons/cats/bills.webp", "icons/cats/rent.webp", "icons/cats/savings.webp", "icons/cats/other.webp", "icons/cats/health.webp", "icons/cats/subscriptions.webp", "icons/cats/transport.webp"];
+const CACHE = "my-money-v86";
+const SHELL = ["./", "index.html", "style.css?v=86", "app.js?v=86", "i18n.js?v=86", "config.js?v=86", "vault.js?v=86", "supabase.js", "manifest.webmanifest", "icons/icon-192.png", "vendor/great-vibes.woff2", "icons/cats/groceries.webp", "icons/cats/bills.webp", "icons/cats/rent.webp", "icons/cats/savings.webp", "icons/cats/other.webp", "icons/cats/health.webp", "icons/cats/subscriptions.webp", "icons/cats/transport.webp"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

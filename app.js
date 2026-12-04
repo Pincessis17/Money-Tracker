@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "88"; // set by tools/bump.sh
+  const BUILD = "89"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -761,8 +761,8 @@
     try { localStorage.setItem("mm-tab", JSON.stringify({ t: name, y: 0, at: Date.now() })); } catch (_) {}
   }
   // Phones often close the app in the background; opening it again starts at its first page.
-  // Remember where people were, so coming back within 30 minutes opens the same page, at the same place.
-  function lastPlace() { try { const v = JSON.parse(localStorage.getItem("mm-tab") || "null"); return v && Date.now() - v.at < 30 * 60000 && TABS.includes(v.t) ? v : null; } catch (_) { return null; } }
+  // Remember where people were, so coming back within 5 minutes opens the same page, at the same place.
+  function lastPlace() { try { const v = JSON.parse(localStorage.getItem("mm-tab") || "null"); return v && Date.now() - v.at < 5 * 60000 && TABS.includes(v.t) ? v : null; } catch (_) { return null; } }
   function keepPlace() { try { const v = lastPlace() || { t: (location.hash.slice(1) || "home") }; localStorage.setItem("mm-tab", JSON.stringify({ t: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : v.t, y: Math.round(window.scrollY), at: Date.now() })); } catch (_) {} }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepPlace(); });
   window.addEventListener("pagehide", keepPlace);

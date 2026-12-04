@@ -61,7 +61,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "87"; // set by tools/bump.sh
+  const BUILD = "88"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -758,11 +758,19 @@
     document.querySelectorAll(".tabbar [data-tab]").forEach(b => { if (b.dataset.tab === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     if (push !== false && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     window.scrollTo(0, 0);
+    try { localStorage.setItem("mm-tab", JSON.stringify({ t: name, y: 0, at: Date.now() })); } catch (_) {}
   }
+  // Phones often close the app in the background; opening it again starts at its first page.
+  // Remember where people were, so coming back within 30 minutes opens the same page, at the same place.
+  function lastPlace() { try { const v = JSON.parse(localStorage.getItem("mm-tab") || "null"); return v && Date.now() - v.at < 30 * 60000 && TABS.includes(v.t) ? v : null; } catch (_) { return null; } }
+  function keepPlace() { try { const v = lastPlace() || { t: (location.hash.slice(1) || "home") }; localStorage.setItem("mm-tab", JSON.stringify({ t: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : v.t, y: Math.round(window.scrollY), at: Date.now() })); } catch (_) {} }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepPlace(); });
+  window.addEventListener("pagehide", keepPlace);
+  let placeScroll = 0;
   document.querySelector(".tabbar").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
   document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) showTab(g.dataset.go); });
   window.addEventListener("hashchange", () => showTab(location.hash.slice(1), false));
-  showTab(location.hash.slice(1) || "home", false);
+  { const lp = !location.hash.slice(1) && lastPlace(); showTab(location.hash.slice(1) || (lp ? lp.t : "home"), false); placeScroll = lp ? lp.y || 0 : 0; }
 
   /* add menu */
   $("addBtn").addEventListener("click", () => $("addOv").classList.add("open"));
@@ -1574,6 +1582,7 @@
   });
 
   function render() {
+    if (placeScroll && st.key) { const y = placeScroll; placeScroll = 0; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y))); }
     renderSetupCards();
     document.querySelectorAll(".curLbl").forEach(e => e.textContent = st.settings.currency);
     $("monthLabel").textContent = monthName(st.month, true);

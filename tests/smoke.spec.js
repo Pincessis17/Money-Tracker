@@ -45,3 +45,15 @@ test("welcome back shows after 30 minutes away", async ({ page }) => {
   await page.locator("#wback").click();
   await expect(page.locator("#wback")).toBeHidden();
 });
+
+test("opening the app again soon after goes back to the same page", async ({ page }) => {
+  await signedInFresh(page);
+  await page.click('[data-tab="plans"]');
+  await expect(page.locator("#view-plans")).toBeVisible();
+  // the phone closed the app; the home-screen icon opens the start address, with no page in it
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.goto(page.url().split("#")[0]);
+  await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
+  await expect(page.locator("#view-plans")).toBeVisible();
+  await expect(page.locator("#view-home")).toBeHidden();
+});

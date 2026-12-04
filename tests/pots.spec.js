@@ -143,7 +143,19 @@ test("weekly money comes out of money set aside for the same thing, not on top o
   await expect(page.locator("#freeAmt")).toContainText("6,800");          // 10,000 − 3,200 held in total, not 4,000
   await page.click('[data-tab="plans"]');
   await expect(page.locator("#planList")).toContainText("2,400.00");      // 3,200 − this week's 800
-  await expect(page.locator("#budgetList")).toContainText("from Transport");
+  // one card: this week's money and what's still set aside
+  await expect(page.locator("#planList .plan.funded")).toContainText("800.00");
+  await expect(page.locator("#planList .plan.funded")).toContainText("left this week");
+  await expect(page.locator("#planList .plan.funded")).toContainText("still set aside · covers 3 more weeks");
+  await expect(page.locator("#budgetList")).toContainText("shown with the money you set aside");
+  // the expense form says what happens before saving
+  await page.click('[data-tab="home"]');
+  await page.click('[data-q="addOut"]');
+  await page.fill("#fAmt", "300");
+  await page.click('#chips [data-c="Transport"]');
+  await expect(page.locator("#fromHint")).toContainText("after this");
+  await expect(page.locator("#fromHint")).toContainText("Free to spend stays at");
+  await page.click("#cancelBtn").catch(() => page.keyboard.press("Escape"));
   await spend(page, { amount: 300, cat: "Transport" });
   await expect(page.locator("#freeAmt")).toContainText("6,800");
   // next week: another 800 comes out of the pot, last week's 500 goes back to free money
@@ -151,7 +163,7 @@ test("weekly money comes out of money set aside for the same thing, not on top o
   await page.clock.setSystemTime(tue);
   await page.reload();
   await expect(page.locator("body")).not.toHaveClass(/locked/, { timeout: 15000 });
-  await expect(page.locator("#setupCards")).toContainText("It came out of Transport");
+  await expect(page.locator("#setupCards")).toContainText("came from your Transport money");
   await expect(page.locator("#freeAmt")).toContainText("7,300");
   await page.click('[data-tab="plans"]');
   await expect(page.locator("#planList")).toContainText("1,600.00");

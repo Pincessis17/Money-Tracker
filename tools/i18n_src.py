@@ -999,6 +999,23 @@ T = {
 "goes to this week's money every Monday": ("va dans l'argent de la semaine chaque lundi", "al dan larzan semenn-la sak lindi"),
 "It came out of": ("Pris sur", "Inn sorti dan"),
 "from": ("de", "depi"),
+# ---------- one card for set-aside + weekly money (v87) ----------
+"a week": ("par semaine", "par semenn"),
+"used this week": ("utilisé cette semaine", "servi sa semenn la"),
+"day": ("jour", "zour"),
+"about": ("environ", "anviron"),
+"Starts": ("Commence", "Koumanse"),
+"still set aside": ("encore de côté", "ankor met de kote"),
+"covers": ("couvre", "kouver"),
+"moves in every Monday": ("arrive chaque lundi", "rantre sak lindi"),
+"Change weekly amount": ("Modifier le montant par semaine", "Sanz montan par semenn"),
+"Your weekly money is shown with the money you set aside for it, above.": ("Votre argent de la semaine apparaît plus haut, avec l'argent mis de côté pour lui.", "Ou larzan semenn la parett pli o, avek larzan ki ou finn met de kote pou li."),
+"Free to spend stays at": ("Votre disponible reste à", "Seki ou kapav depanse res"),
+"From your free money:": ("De votre disponible :", "Depi ou larzan lib:"),
+"for this week": ("pour cette semaine", "pou sa semenn la"),
+"came from your": ("vient de votre argent", "sorti dan ou larzan"),
+"money": ("", ""),
+"Money you set aside leaves Free to spend straight away. When you spend from it, Free to spend doesn't move.": ("L'argent mis de côté quitte tout de suite votre disponible. Quand vous dépensez dedans, votre disponible ne bouge pas.", "Larzan ki ou met de kote sorti dan seki ou kapav depanse tousuit. Kan ou depans ladan, seki ou kapav depanse pa bouze."),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

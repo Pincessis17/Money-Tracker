@@ -322,7 +322,9 @@ body:not(.locked) #vaultView, body.signedout #vaultView { display: none; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .plan .tick.period { border: 0; background: var(--accent-soft); color: var(--accent-ink); border-radius: 10px; cursor: default; }
 .plan .pextra { grid-column: 2 / 4; display: grid; gap: 5px; margin-top: -4px; }
-.plan .pextra .sub { font-size: 12px; }
+.plan .pextra .sub { font-size: 13px; }
+.plan.funded .pextra .still { color: var(--ink); }
+.plan.funded .linkbtn { justify-self: start; padding: 2px 0 4px; font-size: 13.5px; }
 .rep { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); margin-left: 4px; }
 #pKind button.on { background: var(--surface); color: var(--accent-ink); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 
@@ -1092,3 +1094,7 @@ button.bcard { cursor: pointer; transition: transform .15s; } button.bcard:activ
 .plantop .ptbit { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; font-size: 13.5px; color: var(--muted); }
 .plantop .ptbit b { color: var(--ink); font-weight: 700; }
 .plansmore { display: grid; gap: 8px; margin: 4px 2px 18px; }
+
+.planintro { margin: -4px 0 10px; font-size: 13.5px; line-height: 1.45; }
+.plan.funded .amt { display: grid; justify-items: end; text-align: right; }
+.plan.funded .amtsub { font-size: 12px; font-weight: 600; color: var(--muted); }

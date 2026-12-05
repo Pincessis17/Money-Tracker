@@ -57,3 +57,12 @@ test("opening the app again soon after goes back to the same page", async ({ pag
   await expect(page.locator("#view-plans")).toBeVisible();
   await expect(page.locator("#view-home")).toBeHidden();
 });
+
+test.describe("a phone in Ghana", () => {
+  test.use({ timezoneId: "Africa/Accra", locale: "en-GH" });
+  test("a new account starts in cedis", async ({ page }) => {
+    await signedInFresh(page);
+    await page.click("#openSettings");
+    await expect(page.locator("#sHome")).toHaveValue("GHS");
+  });
+});

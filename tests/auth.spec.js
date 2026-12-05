@@ -1,11 +1,11 @@
 // Signing up, logging in and resetting a password.
 const { test, expect, setup, signUp, skipWelcome, db } = require("./helpers");
 
-test("new email account goes straight to Home, with the welcome and two setup cards", async ({ page }) => {
+test("new email account shows the recovery code first, then Home with the welcome", async ({ page }) => {
   await signUp(page);
   await expect(page.locator("#vSetup")).toBeHidden();
   const cards = page.locator("#setupCards");
-  await expect(cards).toContainText("Save your recovery code");
+  await expect(cards).not.toContainText("Save your recovery code"); // already kept during sign-up
   await expect(cards).toContainText("Make it yours");
   // the records are locked with the sign-up password, not a separate passphrase
   const v = (await db(page)).vault;
@@ -23,24 +23,37 @@ test("sign-up asks for at least 8 characters", async ({ page }) => {
   await expect(page.locator("#aErr")).toContainText("at least 8 characters");
 });
 
-test("recovery code card shows the code, then goes away once saved", async ({ page }) => {
-  await signUp(page);
-  await page.click('[data-sc="show"]');
-  await expect(page.locator("#scCode")).toHaveText(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){4}$/);
-  await page.click('[data-sc="saved"]');
-  await expect(page.locator("#setupCards")).not.toContainText("recovery code");
+async function toCodeStep(page) {
+  await setup(page);
+  await page.goto("/");
+  await page.click("#wStart");
+  await page.fill("#aEmail", "amy@example.com");
+  await page.fill("#aPass", "mango river 1");
+  await page.click("#aSubmit");
+  await page.fill("#aCode", "123456");
+  if (await page.locator("#cSubmit").isVisible()) await page.click("#cSubmit").catch(() => {});
+  await expect(page.locator("#vCode")).toBeVisible({ timeout: 15000 });
+}
+
+test("after sign-up the recovery code must be kept before going on", async ({ page }) => {
+  await toCodeStep(page);
+  await expect(page.locator("#vCodeText")).toHaveText(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){4}$/);
+  await expect(page.locator("#vCodeDone")).toBeDisabled();
+  await page.check("#vSaved");
+  await expect(page.locator("#vCodeDone")).toBeEnabled();
+  await page.click("#vCodeDone");
+  await expect(page.locator("#wback")).toBeVisible({ timeout: 15000 });
 });
 
 test("email the recovery code to yourself through your own mail app", async ({ page }) => {
   await page.addInitScript(() => { HTMLAnchorElement.prototype.click = function () { if (this.href.startsWith("mailto:")) window.__mail = this.href; }; });
-  await signUp(page);
-  await page.click('[data-sc="show"]');
-  const code = (await page.locator("#scCode").textContent()).trim();
-  await page.click('[data-sc="mail"]');
+  await toCodeStep(page);
+  const code = (await page.locator("#vCodeText").textContent()).trim();
+  await page.click("#vMail");
   const href = await page.evaluate(() => window.__mail);
   expect(href.startsWith("mailto:amy@example.com?subject=")).toBe(true);
   expect(decodeURIComponent(href)).toContain(code);
-  await expect(page.locator("#setupCards")).toContainText("recovery code"); // still there until they say it's saved
+  await expect(page.locator("#vCodeDone")).toBeEnabled(); // emailing it counts as keeping it
 });
 
 test("logging back in opens the records with no extra unlock step; a wrong password is refused", async ({ page }) => {
@@ -97,6 +110,8 @@ test("Google sign-up: one records-password step, then 'Welcome' with their first
   await expect(page.locator("#vNew2")).toBeHidden();
   await page.fill("#vNew1", "correct horse 12");
   await page.click("#vSetupBtn");
+  await expect(page.locator("#vCode")).toBeVisible();
+  await page.check("#vSaved"); await page.click("#vCodeDone");
   await expect(page.locator("#wback")).toContainText("Welcome");
   await expect(page.locator("#wbName")).toHaveText("Amara");
   await skipWelcome(page);

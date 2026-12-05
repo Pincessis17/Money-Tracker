@@ -40,6 +40,12 @@ async function skipWelcome(page) {
 }
 
 // A brand-new email account, all the way to Home.
+// Right after sign-up the recovery code is shown; tick "written down" and go on.
+async function keepCode(page) {
+  await expect(page.locator("#vCode")).toBeVisible({ timeout: 15000 });
+  await page.check("#vSaved");
+  await page.click("#vCodeDone");
+}
 async function signUp(page, password = "mango river 1") {
   await setup(page);
   await page.goto("/");
@@ -50,6 +56,7 @@ async function signUp(page, password = "mango river 1") {
   await expect(page.locator("#codeForm")).toBeVisible({ timeout: 15000 });
   await page.fill("#aCode", "123456");
   if (await page.locator("#cSubmit").isVisible()) await page.click("#cSubmit").catch(() => {});
+  await keepCode(page);
   await expect(page.locator("#wback")).toBeVisible({ timeout: 15000 });
   await skipWelcome(page);
   await expect(page.locator("#view-home")).toBeVisible();
@@ -62,6 +69,7 @@ async function signedInFresh(page, opts = {}) {
   await expect(page.locator("#vSetup")).toBeVisible({ timeout: 15000 });
   await page.fill("#vNew1", "correct horse 12");
   await page.click("#vSetupBtn");
+  await keepCode(page);
   await expect(page.locator("#wback")).toBeVisible({ timeout: 15000 });
   await skipWelcome(page);
   await expect(page.locator("body")).not.toHaveClass(/locked/);

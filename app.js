@@ -19,8 +19,25 @@
     catsV: 1,
     incomeCats: ["Job / salary","Allowance","Freelance","Business","Gift","Other"],
     budgets: {},
-    name: "", theme: "emerald", avatar: "girl", skin: "brown", home: "MUR"
+    name: "", theme: "emerald", avatar: "girl", skin: "brown", home: guessHome()
   };
+  // A new account starts in the money of the place the phone is set to: rupees in Mauritius, cedis in Ghana, pounds in the UK.
+  // It can be changed in Settings. Accounts that already exist keep theirs.
+  function guessHome() {
+    const TZ = { "Indian/Mauritius": "MU", "Africa/Accra": "GH", "Africa/Lagos": "NG", "Africa/Nairobi": "KE", "Africa/Johannesburg": "ZA", "Europe/London": "GB", "Indian/Reunion": "RE",
+      "Indian/Mayotte": "YT", "Asia/Kolkata": "IN", "Asia/Calcutta": "IN", "Asia/Dubai": "AE", "Indian/Antananarivo": "MG", "Indian/Mahe": "SC", "Africa/Kigali": "RW", "Africa/Kampala": "UG",
+      "Africa/Dar_es_Salaam": "TZ", "Africa/Abidjan": "CI", "Africa/Dakar": "SN", "Africa/Harare": "ZW", "Africa/Lusaka": "ZM", "Africa/Cairo": "EG", "Africa/Casablanca": "MA", "Europe/Paris": "FR",
+      "Europe/Dublin": "IE", "Europe/Berlin": "DE", "Europe/Brussels": "BE", "Europe/Amsterdam": "NL", "Europe/Madrid": "ES", "Europe/Rome": "IT", "Europe/Lisbon": "PT", "Europe/Zurich": "CH",
+      "America/Toronto": "CA", "Australia/Sydney": "AU", "Australia/Melbourne": "AU", "Asia/Shanghai": "CN", "Asia/Tokyo": "JP" };
+    const EUR = "FR DE IT ES PT NL BE IE AT FI GR LU RE YT MQ GP GF SK SI EE LV LT MT CY HR";
+    const REG = { MU: "MUR", GH: "GHS", NG: "NGN", KE: "KES", ZA: "ZAR", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", IN: "INR", AE: "AED", CH: "CHF", CN: "CNY", JP: "JPY",
+      MG: "MGA", SC: "SCR", RW: "RWF", UG: "UGX", TZ: "TZS", ZW: "USD", ZM: "ZMW", EG: "EGP", MA: "MAD", CI: "XOF", SN: "XOF", BJ: "XOF", TG: "XOF", ML: "XOF", BF: "XOF", NE: "XOF" };
+    let r = "";
+    try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; r = TZ[tz] || ""; if (!r && /^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix)/.test(tz)) r = "US"; } catch (_) {}
+    if (!r) try { r = new Intl.Locale(navigator.language || "en").maximize().region || ""; } catch (_) {}
+    if (EUR.split(" ").includes(r)) return "EUR";
+    return REG[r] || "MUR";
+  }
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
   const st = { jOpen: new Set(), jOpenFor: null, moves: [], debts: [], goals: [], lists: [], track: [], holds: [], fx: [], fxTried: false, user: null, txs: [], plans: [], showDone: false, settings: clone(DEFAULTS), hasSettingsRow: false, month: ym(new Date()), filter: "all", q: "" };
@@ -61,7 +78,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "89"; // set by tools/bump.sh
+  const BUILD = "90"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -474,8 +491,7 @@
           const { error: e2 } = await sb.from("vault").insert({ pass: v.pass, rec: v.rec });
           if (e2) throw e2;
           st.vault = { pass: v.pass, rec: v.rec };
-          st.newRcode = v.code;
-          return vaultReady(v.key);
+          return codeStep(v);
         } catch (_) { /* fall back to choosing a passphrase */ }
       }
       return vaultMode("vSetup");
@@ -514,7 +530,7 @@
     const isNew = !!st.newRcode;
     // A brand-new account: keep the recovery code (encrypted, like everything else) so Home can show it.
     if (isNew) {
-      st.settings.rcode = st.newRcode; st.settings.rsaved = false; st.newRcode = null;
+      st.settings.rcode = st.newRcode; st.settings.rsaved = !!st.codeKept; st.newRcode = null; st.codeKept = false;
       // Signed up with Google: we already know their name, so use their first name.
       const md = (st.user && st.user.user_metadata) || {};
       const gName = String(md.full_name || md.name || md.given_name || "").trim().split(/\s+/)[0] || "";
@@ -536,9 +552,7 @@
       const { error } = await sb.from("vault").insert({ pass: v.pass, rec: v.rec });
       if (error) throw error;
       st.vault = { pass: v.pass, rec: v.rec };
-      // Straight in: the recovery code waits on Home instead of blocking here.
-      st.newRcode = v.code;
-      vaultReady(v.key);
+      codeStep(v);
     } catch (err) { $("vErr").textContent = "Couldn't set up your vault. Check your connection and try again."; }
     finally { $("vSetupBtn").disabled = false; $("vSetupBtn").textContent = "Continue"; }
   });
@@ -551,10 +565,18 @@
     a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
     toast(T("Your email app opens with the code. Press Send to keep a copy."));
   }
-  $("vMail").addEventListener("click", () => mailCode($("vCodeText").textContent));
-  $("vCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("vCodeText").textContent); toast("Recovery code copied"); } catch (_) { toast("Copy was blocked. Write it down instead."); } });
-  $("vSaved").addEventListener("change", () => { $("vCodeDone").disabled = !$("vSaved").checked; });
-  $("vCodeDone").addEventListener("click", () => { const k = st.pendingKey; st.pendingKey = null; if (k) { st.welcome = true; vaultReady(k); } });
+  // Right after sign-up: the recovery code, before anything else. Losing it means losing the records,
+  // so Continue opens only once it has been copied, emailed, or marked as written down.
+  function codeStep(v) {
+    st.pendingKey = v.key; st.newRcode = v.code;
+    $("vCodeText").textContent = v.code; $("vSaved").checked = false; $("vCodeDone").disabled = true;
+    vaultMode("vCode");
+  }
+  const codeKept = () => { $("vCodeDone").disabled = false; };
+  $("vMail").addEventListener("click", () => { mailCode($("vCodeText").textContent); codeKept(); });
+  $("vCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("vCodeText").textContent); toast("Recovery code copied. Paste it somewhere safe, like your notes."); codeKept(); } catch (_) { toast("Copy was blocked. Write it down instead."); } });
+  $("vSaved").addEventListener("change", () => { if ($("vSaved").checked) codeKept(); });
+  $("vCodeDone").addEventListener("click", () => { const k = st.pendingKey; st.pendingKey = null; if (k) { st.welcome = true; st.codeKept = true; vaultReady(k); } });
   $("vUnlock").addEventListener("submit", async e => {
     e.preventDefault();
     $("vUnlockBtn").disabled = true; $("vUnlockBtn").textContent = "Unlocking…";
@@ -1458,12 +1480,21 @@
       '<div class="field"><label for="xMsg">' + esc(T("Your message")) + '</label><textarea id="xMsg" rows="5" maxlength="1500" autofocus></textarea></div>' +
       '<p class="sub">' + esc(T("We add the app version and phone type to help, nothing else.")) + '</p><div class="err"></div>' +
       '<div class="actions"><div class="right"><button type="button" class="btn ghost" data-x="close">' + esc(T("Cancel")) + '</button><button type="submit" class="btn primary">' + esc(T("Send")) + '</button></div></div>',
-      { pick: pickHandler, submit: () => {
+      { pick: pickHandler, submit: async () => {
         const msg = $("xMsg").value.trim(); if (!msg) return xErr(T("Write a message first."));
-        const about = { idea: "Idea", bug: "Something's broken", other: "Feedback" }[picked("about") || "other"];
-        const body = msg + "\n\n—\nMy Money v" + APP_VER + " · " + deviceName() + " · " + ((window.I18N && I18N.lang) || "en");
-        location.href = "mailto:addaiprincessnhyira@gmail.com?subject=" + encodeURIComponent("My Money: " + about) + "&body=" + encodeURIComponent(body);
-        closeX(); toast(T("Opening your email app…"));
+        const kind = picked("about") || "other";
+        const meta = ("v" + APP_VER + " · " + deviceName() + " · " + ((window.I18N && I18N.lang) || "en")).slice(0, 200);
+        // Sent straight to Princess inside the app; if that fails (offline), fall back to the email app.
+        const btn = $("xSheet").querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+        try {
+          const { error } = await sb.from("feedback").insert({ kind, message: msg.slice(0, 1500), meta });
+          if (error) throw error;
+          closeX(); toast(T("Thank you! Princess will read it."));
+        } catch (_) {
+          const about = { idea: "Idea", bug: "Something's broken", other: "Feedback" }[kind];
+          location.href = "mailto:addaiprincessnhyira@gmail.com?subject=" + encodeURIComponent("My Money: " + about) + "&body=" + encodeURIComponent(msg + "\n\n—\nMy Money " + meta);
+          closeX(); toast(T("Opening your email app…"));
+        } finally { if (btn) btn.disabled = false; }
       } });
   });
 
@@ -1551,6 +1582,12 @@
           '<b class="num">' + esc(money(x.amount)) + '</b> ' + esc(T("set aside for this week")) + " (" + esc(d(w.s, w.e)) + ").") + (lastWk ? " " + esc(T("This is the last week.")) : "") + '</p></div></div>' +
         '<div class="scbtns"><button type="button" class="btn" data-pc="edit" data-id="' + esc(x.id) + '">' + esc(T("Change amount")) + '</button><button type="button" class="btn primary" data-pc="ok" data-k="' + esc(k) + '">OK</button></div></section>');
     }
+    // Once someone has used the app a bit, ask once what they think.
+    if (st.txs.length >= 10 && !potSeen("fb-ask")) {
+      out.push('<section class="card setupcard" aria-labelledby="fbh"><div class="schead"><span class="scic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>' + '<div><b id="fbh">' + esc(T("How's My Money working for you?")) + '</b>' +
+        '<p class="sub">' + esc(T("Tell Princess what you like, what's confusing, or what's missing. It takes a minute.")) + '</p></div></div>' +
+        '<div class="scbtns"><button type="button" class="btn" data-pc="ok" data-k="fb-ask">' + esc(T("Not now")) + '</button><button type="button" class="btn primary" data-sc="fb">' + esc(T("Tell us")) + '</button></div></section>');
+    }
     // A new month: just say so. Money and plans carry on exactly as they are.
     const nm = t.slice(0, 7), nk = "nm-" + nm;
     if (Number(t.slice(8)) <= 7 && !potSeen(nk) && st.txs.some(x => (x.date || "") < nm)) {
@@ -1578,6 +1615,7 @@
     else if (a === "mail") mailCode(st.settings.rcode);
     else if (a === "saved") { st.settings.rsaved = true; rcodeShown = false; renderSetupCards(); saveSettings().catch(() => {}); toast("Kept safe. You can see it again in Settings."); }
     else if (a === "profile") openSettings(true);
+    else if (a === "fb") { markPotSeen("fb-ask"); renderSetupCards(); $("talkDev").click(); }
     else if (a === "skip") { st.settings.skipSetup = true; renderSetupCards(); saveSettings().catch(() => {}); }
   });
 

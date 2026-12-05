@@ -18,7 +18,7 @@ test("an error on the page is reported without personal data, and can be switche
   page.errors = []; // these errors were on purpose
 });
 
-test("talk to the developer asks for a message, then opens email", async ({ page }) => {
+test("talk to the developer asks for a message, then sends it inside the app", async ({ page }) => {
   await signedInFresh(page);
   await page.click("#openSettings");
   await expect(page.locator("#appVer")).toContainText("Version");
@@ -28,5 +28,10 @@ test("talk to the developer asks for a message, then opens email", async ({ page
   await expect(page.locator("#xSheet .err")).toHaveText("Write a message first.");
   await page.fill("#xMsg", "The PDF button does nothing on my phone");
   await page.click("#xSheet button[type=submit]");
-  await expect(page.locator("#toast")).toContainText("Opening your email app");
+  await expect(page.locator("#toast")).toContainText("Thank you");
+  const fb = (await db(page)).feedback;
+  expect(fb).toHaveLength(1);
+  expect(fb[0].kind).toBe("bug");
+  expect(fb[0].message).toBe("The PDF button does nothing on my phone");
+  expect(fb[0].meta).toMatch(/^v\d+/);
 });

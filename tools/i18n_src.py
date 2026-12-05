@@ -118,6 +118,7 @@ T = {
 "Log out": ("Se déconnecter", "Dekonekte"),
 "Save your recovery code": ("Gardez votre code de récupération", "Gard ou kod rekiperasion"),
 "If you forget your passphrase, this code is the only way back into your records. Nobody can reset it for you.": ("Si vous oubliez votre phrase secrète, ce code est le seul moyen de retrouver vos données. Personne ne peut le réinitialiser pour vous.", "Si ou bliye ou fraz sekre, sa kod-la mem sel fason pou retrouv ou bann done. Personn pa kapav reinisializ li pou ou."),
+"If you ever forget your password, this code is the only way back into your money records. Nobody can reset it for you, not even us.": ("Si vous oubliez votre mot de passe, ce code est le seul moyen de retrouver vos comptes. Personne ne peut le réinitialiser pour vous, pas même nous.", "Si ou bliye ou mo de pas, sa kod-la mem sel fason pou retrouv ou bann kont. Personn pa kapav reinisializ li pou ou, mem pa nou."),
 "Copy code": ("Copier le code", "Kopie kod-la"),
 "I've written it down or saved it somewhere safe": ("Je l'ai noté ou gardé en lieu sûr", "Mo finn ekrir li ouswa gard li dan enn plas sir"),
 "Continue": ("Continuer", "Kontinie"),
@@ -1016,6 +1017,14 @@ T = {
 "came from your": ("vient de votre argent", "sorti dan ou larzan"),
 "money": ("", ""),
 "Money you set aside leaves Free to spend straight away. When you spend from it, Free to spend doesn't move.": ("L'argent mis de côté quitte tout de suite votre disponible. Quand vous dépensez dedans, votre disponible ne bouge pas.", "Larzan ki ou met de kote sorti dan seki ou kapav depanse tousuit. Kan ou depans ladan, seki ou kapav depanse pa bouze."),
+# ---------- launch: feedback, recovery step (v90) ----------
+"How's My Money working for you?": ("Comment se passe My Money pour vous ?", "Kouma My Money pe marse pou ou?"),
+"Tell Princess what you like, what's confusing, or what's missing. It takes a minute.": ("Dites à Princess ce que vous aimez, ce qui est flou ou ce qui manque. Ça prend une minute.", "Dir Princess seki ou kontan, seki pa kler, ouswa seki manke. Li pran enn minit."),
+"Not now": ("Pas maintenant", "Pa asterla"),
+"Tell us": ("Donner mon avis", "Dir nou"),
+"Thank you! Princess will read it.": ("Merci ! Princess le lira.", "Mersi! Princess pou lir li."),
+"We add the app version and phone type to help, nothing else. Your money records are never sent.": ("Nous ajoutons la version de l'app et le type de téléphone, rien d'autre. Vos comptes ne sont jamais envoyés.", "Nou azout versyon app la ek tip telefonn, nanye lot. Ou bann kont zame avoye."),
+"Recovery code copied. Paste it somewhere safe, like your notes.": ("Code copié. Collez-le dans un endroit sûr, comme vos notes.", "Kod la finn kopye. Kol li enn plas sir, kouma dan ou not."),
 }
 
 # Sentences that contain numbers, dates or names. {1}, {2}… are the captured parts.

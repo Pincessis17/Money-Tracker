@@ -78,7 +78,7 @@
   window.addEventListener("error", e => { reportError(e.message, (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "")); if (!appReady) heal("start-up error"); });
   // A phone can end up with files from two releases (an update caught halfway, or an old saved copy).
   // Then the app clears its saved copies and loads again, at most once every 2 minutes.
-  const BUILD = "90"; // set by tools/bump.sh
+  const BUILD = "91"; // set by tools/bump.sh
   let appReady = false;
   function heal(why) {
     try {
@@ -373,8 +373,22 @@
     settings: { currency: "-", expense_cats: null, income_cats: null, budgets: {}, display_name: "", theme: "blush", avatar: "girl", skin: "brown" }
   };
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+  // Private usage counts: one row per key moment per day (no amounts, names or notes), so Princess can
+  // see whether new people get going. Best-effort: never blocks or breaks anything.
+  function track(name) {
+    try {
+      if (!st.user || !navigator.onLine) return;
+      const day = today(), k = "mm-ev-" + st.user.id.slice(0, 8) + "-" + name;
+      if (localStorage.getItem(k) === day) return;
+      localStorage.setItem(k, day);
+      sb.from("events").upsert({ name, day }, { onConflict: "user_id,name,day", ignoreDuplicates: true }).then(() => {}, () => {});
+    } catch (_) {}
+  }
   async function putEnc(table, plain) {
     if (!st.key) throw new Error("locked");
+    if (table === "transactions") track("entry");
+    else if (table === "plans") track(isPeriod(plain) ? "limit" : "plan");
+    else if (table === "lists" && plain.kind === "goal") track("goal");
     const { id, created_at, ...data } = plain;
     const enc = await Vault.enc(st.key, data);
     const row = table === "settings" ? { user_id: st.user.id, enc, ...BLANK.settings, updated_at: new Date().toISOString() } : { id, enc, ...BLANK[table] };
@@ -520,8 +534,11 @@
       if (!error) { st.vault.pass = pass; idb.set("vault-" + st.user.id, st.vault); }
     } catch (_) {}
   }
+  function trackOpen() { track("open"); if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) track("open_installed"); }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && st.key) trackOpen(); });
   async function vaultReady(key) {
     st.key = key;
+    setTimeout(trackOpen, 0);
     await Vault.saveKey(st.user.id, key);
     $("vPass").value = ""; $("vNew1").value = ""; $("vNew2").value = ""; $("vRecCode").value = ""; $("vRecNew").value = "";
     document.body.classList.remove("locked");
@@ -568,14 +585,14 @@
   // Right after sign-up: the recovery code, before anything else. Losing it means losing the records,
   // so Continue opens only once it has been copied, emailed, or marked as written down.
   function codeStep(v) {
-    st.pendingKey = v.key; st.newRcode = v.code;
+    st.pendingKey = v.key; st.newRcode = v.code; track("signup");
     $("vCodeText").textContent = v.code; $("vSaved").checked = false; $("vCodeDone").disabled = true;
     vaultMode("vCode");
   }
   const codeKept = () => { $("vCodeDone").disabled = false; };
-  $("vMail").addEventListener("click", () => { mailCode($("vCodeText").textContent); codeKept(); });
-  $("vCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("vCodeText").textContent); toast("Recovery code copied. Paste it somewhere safe, like your notes."); codeKept(); } catch (_) { toast("Copy was blocked. Write it down instead."); } });
-  $("vSaved").addEventListener("change", () => { if ($("vSaved").checked) codeKept(); });
+  $("vMail").addEventListener("click", () => { mailCode($("vCodeText").textContent); codeKept(); track("code_email"); });
+  $("vCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("vCodeText").textContent); toast("Recovery code copied. Paste it somewhere safe, like your notes."); codeKept(); track("code_copy"); } catch (_) { toast("Copy was blocked. Write it down instead."); } });
+  $("vSaved").addEventListener("change", () => { if ($("vSaved").checked) { codeKept(); track("code_tick"); } });
   $("vCodeDone").addEventListener("click", () => { const k = st.pendingKey; st.pendingKey = null; if (k) { st.welcome = true; st.codeKept = true; vaultReady(k); } });
   $("vUnlock").addEventListener("submit", async e => {
     e.preventDefault();
@@ -1489,7 +1506,7 @@
         try {
           const { error } = await sb.from("feedback").insert({ kind, message: msg.slice(0, 1500), meta });
           if (error) throw error;
-          closeX(); toast(T("Thank you! Princess will read it."));
+          closeX(); toast(T("Thank you! Princess will read it.")); track("feedback");
         } catch (_) {
           const about = { idea: "Idea", bug: "Something's broken", other: "Feedback" }[kind];
           location.href = "mailto:addaiprincessnhyira@gmail.com?subject=" + encodeURIComponent("My Money: " + about) + "&body=" + encodeURIComponent(msg + "\n\n—\nMy Money " + meta);

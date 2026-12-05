@@ -33,7 +33,7 @@
         const db = load(); db[t] = db[t] || []; let data = null;
         if (op === "select") { const rows = col ? db[t].filter(x => (x[col] ?? null) === val) : db[t].slice(); data = single ? (rows[0] || null) : rows; }
         if (op === "insert") { const many = Array.isArray(row); const rs = (many ? row : [row]).map(x => { const r = { id: x.id || ("m" + Math.random().toString(36).slice(2)), ...x }; if (t === "vault") r.user_id = "u1"; return r; }); db[t].push(...rs); data = many ? rs : rs[0]; }
-        if (op === "upsert") { const k = o.conflict || (row.id ? "id" : "user_id"); const i = db[t].findIndex(x => x[k] === row[k]); if (i >= 0) db[t][i] = { ...db[t][i], ...row }; else db[t].push({ ...row, created_at: row.created_at || new Date().toISOString() }); }
+        if (op === "upsert") { const ks = (o.conflict || (row.id ? "id" : "user_id")).split(",").filter(c => c !== "user_id" || row.user_id !== undefined); const i = db[t].findIndex(x => ks.every(k => x[k] === row[k])); if (i >= 0) db[t][i] = { ...db[t][i], ...row }; else db[t].push({ ...row, created_at: row.created_at || new Date().toISOString() }); }
         if (op === "update") { db[t] = db[t].map(x => x[col] === val ? { ...x, ...row } : x); }
         if (op === "delete") { db[t] = db[t].filter(x => x[col] !== val); }
         save(db); res({ data, error: null });
